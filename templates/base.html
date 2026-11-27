@@ -4,68 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}ZeroGate{% endblock %} · ZeroGate</title>
-<style>
-  :root{--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f8fafc;--card:#fff;--brand:#0f766e;--brand2:#14b8a6;
-        --allow:#15803d;--allowbg:#dcfce7;--step:#b45309;--stepbg:#fef3c7;--deny:#b91c1c;--denybg:#fee2e2;--rev:#7e22ce;--revbg:#f3e8ff}
-  *{box-sizing:border-box} body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-  a{color:var(--brand)} header{background:var(--ink);color:#fff}
-  .nav{max-width:1180px;margin:auto;display:flex;align-items:center;gap:22px;padding:14px 20px}
-  .logo{font-weight:800;font-size:19px;letter-spacing:-.3px;display:flex;align-items:center;gap:8px;color:#fff;text-decoration:none}
-  .logo span{background:var(--brand2);color:var(--ink);border-radius:6px;padding:1px 7px;font-size:13px}
-  .nav a.l{color:#cbd5e1;text-decoration:none;font-size:14px} .nav a.l:hover,.nav a.l.on{color:#fff}
-  .nav .sp{flex:1} .who{font-size:13px;color:#cbd5e1}
-  .ctx{background:#1e293b;color:#cbd5e1;font-size:12.5px}
-  .ctx div{max-width:1180px;margin:auto;padding:7px 20px;display:flex;gap:18px;flex-wrap:wrap}
-  .ctx b{color:#fff;font-weight:600}
-  main{max-width:1180px;margin:26px auto;padding:0 20px}
-  h1{font-size:26px;margin:0 0 4px;letter-spacing:-.4px} h2{font-size:18px;margin:26px 0 10px} .sub{color:var(--muted);margin:0 0 20px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
-  .grid{display:grid;gap:16px} .g3{grid-template-columns:repeat(3,1fr)} .g2{grid-template-columns:1fr 1fr}
-  @media(max-width:860px){.g3,.g2{grid-template-columns:1fr}}
-  .btn{display:inline-block;border:0;border-radius:9px;padding:10px 16px;font-weight:600;font-size:14px;cursor:pointer;text-decoration:none;background:var(--brand);color:#fff}
-  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)} .btn.red{background:var(--deny)} .btn.purple{background:var(--rev)}
-  input,select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:9px;width:100%;background:#fff}
-  label{font-size:13px;font-weight:600;color:#334155;display:block;margin:12px 0 5px}
-  .badge{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;letter-spacing:.3px}
-  .ALLOW,.MFA_OK,.PASSWORD_OK{background:var(--allowbg);color:var(--allow)} .STEP_UP{background:var(--stepbg);color:var(--step)}
-  .DENY,.FAILED{background:var(--denybg);color:var(--deny)} .REVOKE{background:var(--revbg);color:var(--rev)}
-  .PASSWORD_OK{background:#e0f2fe;color:#0369a1}
-  table{width:100%;border-collapse:collapse;font-size:13.5px} th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
-  th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-  .score{font-weight:800;font-size:44px;letter-spacing:-1px;line-height:1}
-  .meter{height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:10px 0 4px}
-  .meter i{display:block;height:100%}
-  .sig{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px dashed var(--line)}
-  .neg{color:var(--deny);font-weight:700} .pos{color:var(--allow);font-weight:700}
-  .note{background:#f1f5f9;border-radius:10px;padding:10px 14px;font-size:13px;color:#334155}
-  .alert{border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:14px}
-  .alert.err{background:var(--denybg);color:var(--deny)} .alert.ok{background:var(--allowbg);color:var(--allow)}
-  .muted{color:var(--muted)} .mono{font-family:ui-monospace,Menlo,Consolas,monospace}
-</style>
+<link rel="preconnect" href="https://rsms.me/">
+<link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='zg.css') }}">
 {% block head %}{% endblock %}
 </head>
 <body>
-<header>
-  <div class="nav">
-    <a class="logo" href="/">ZeroGate <span>ZTA</span></a>
-    <a class="l" href="/portal">Portal</a>
-    <a class="l" href="/dashboard">Security Dashboard</a>
-    <a class="l" href="/attack-lab">Attack Lab</a>
-    <a class="l" href="/simulator">Context Simulator</a>
-    <a class="l" href="/authenticator">Lab Authenticator</a>
-    <span class="sp"></span>
-    {% if zg.user %}<span class="who">{{ zg.user.display }} · <a href="/logout" style="color:#5eead4">Log out</a></span>
-    {% else %}<a class="l" href="/login">Log in</a>{% endif %}
+<div class="page">
+  <nav class="topbar" aria-label="Main">
+    {% set here = request.path %}
+    <a href="/portal" {% if here.startswith('/portal') or here.startswith('/r/') %}aria-current="page"{% endif %}>Portal</a>
+    <a href="/dashboard" {% if here.startswith('/dashboard') %}aria-current="page"{% endif %}>Security log</a>
+    <a href="/attack-lab" {% if here.startswith('/attack-lab') %}aria-current="page"{% endif %}>Attack lab</a>
+    <a href="/simulator" {% if here.startswith('/simulator') %}aria-current="page"{% endif %}>Context simulator</a>
+    <a href="/authenticator" {% if here.startswith('/authenticator') %}aria-current="page"{% endif %}>Lab authenticator</a>
+    {% if zg.user %}<a href="/logout">Sign out</a>{% else %}<a href="/login" {% if here.startswith('/login') %}aria-current="page"{% endif %}>Sign in</a>{% endif %}
+  </nav>
+  <div class="context meta">
+    Device {{ zg.device }}{% if zg.user %} ({{ 'registered' if zg.known else 'unregistered' }}){% endif %}
+    // {{ zg.posture.location }}
+    // {{ 'live clock' if zg.posture.hour < 0 else '%02d:00'|format(zg.posture.hour) }}
+    // OS {{ 'patched' if zg.posture.os_patched else 'NOT patched' }}
+    // Disk {{ 'encrypted' if zg.posture.disk_encrypted else 'NOT encrypted' }}
+    {% if zg.user %}// Trust score {{ zg.score }}{% endif %}
   </div>
-  <div class="ctx"><div>
-    <span>Device <b class="mono">{{ zg.device }}</b>{% if zg.user %} ({{ 'registered' if zg.known else 'unregistered' }}){% endif %}</span>
-    <span>Location <b>{{ zg.posture.location }}</b></span>
-    <span>Hour <b>{{ 'live clock' if zg.posture.hour < 0 else '%02d:00'|format(zg.posture.hour) }}</b></span>
-    <span>OS patched <b>{{ 'yes' if zg.posture.os_patched else 'NO' }}</b></span>
-    <span>Disk encrypted <b>{{ 'yes' if zg.posture.disk_encrypted else 'NO' }}</b></span>
-    {% if zg.user %}<span>Live trust score <b>{{ zg.score }}/100</b></span>{% endif %}
-  </div></div>
-</header>
-<main>{% block body %}{% endblock %}</main>
+
+  {% block page %}
+  <main class="legacy">{% block body %}{% endblock %}</main>
+  {% endblock %}
+
+</div>
+<script src="{{ url_for('static', filename='ascii-field.js') }}"></script>
+<script>
+  document.querySelectorAll("canvas[data-ascii]").forEach(function (c) {
+    new AsciiField(c, { chaos: parseFloat(c.dataset.chaos || "0") });
+  });
+</script>
 </body>
 </html>

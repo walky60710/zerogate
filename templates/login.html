@@ -1,25 +1,46 @@
-{% extends "base.html" %}{% block title %}Log in{% endblock %}
-{% block body %}
-<div class="grid g2" style="align-items:start">
-  <div class="card">
-    <h1>Sign in to the campus cloud</h1>
-    <p class="sub">A password only opens a <b>low-trust</b> session. Every resource is re-checked on every click.</p>
-    {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}
+{% block page %}
+<section class="hero" aria-label="ZeroGate">
+  <canvas data-ascii aria-hidden="true"></canvas>
+  <h1 class="display">ZeroGate<br>access gateway</h1>
+</section>
+
+<div class="below">
+  <section class="col" aria-labelledby="signin-h">
+    <div class="meta" id="signin-h">Sign in</div>
+    {% if error %}<p class="notice error" role="alert">{{ error }} Check the username and password, or use a demo account.</p>{% endif %}
     <form method="post">
-      <label>Username</label><input name="username" autocomplete="username" autofocus>
-      <label>Password</label><input name="password" type="password" autocomplete="current-password">
-      <div style="margin-top:18px"><button class="btn">Continue</button></div>
+      <div class="field">
+        <label class="label" for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="alice" required autofocus>
+      </div>
+      <div class="field">
+        <label class="label" for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="actions"><button class="btn" type="submit">Sign in</button></div>
     </form>
-  </div>
-  <div class="card">
-    <h2 style="margin-top:0">Demo accounts</h2>
-    <table>
-      <tr><th>User</th><th>Password</th><th>Role</th><th>Can open</th></tr>
-      <tr><td>alice</td><td class="mono">Alice@123</td><td>admin</td><td>Records, Finance, Admin</td></tr>
-      <tr><td>bob</td><td class="mono">Bob@123</td><td>finance</td><td>Records, Finance</td></tr>
-      <tr><td>charlie</td><td class="mono">Charlie@123</td><td>student</td><td>Records</td></tr>
+  </section>
+
+  <section class="col" aria-labelledby="demo-h">
+    <div class="meta" id="demo-h">Demo accounts</div>
+    <table class="accounts">
+      <caption class="table-note">Fake data for the demo only.</caption>
+      <thead><tr><th scope="col">User</th><th scope="col">Password</th><th scope="col">Role</th></tr></thead>
+      <tbody>
+        <tr><td>alice</td><td class="num">Alice@123</td><td class="num">admin</td></tr>
+        <tr><td>bob</td><td class="num">Bob@123</td><td class="num">finance</td></tr>
+        <tr><td>charlie</td><td class="num">Charlie@123</td><td class="num">student</td></tr>
+      </tbody>
     </table>
-    <p class="note" style="margin-top:14px">Tip for the live demo: use a normal window as the real user and an <b>incognito window</b> as the attacker. Incognito has no device cookie, so ZeroGate sees an unknown device.</p>
-  </div>
+    <p class="body-2 after-table">A password opens a low-trust session. Every click after that is checked again.</p>
+  </section>
+
+  <aside class="col panel" aria-labelledby="log-h">
+    <div class="meta" id="log-h">Gateway log</div>
+    <p class="log"><b>[PEP]:</b> Waiting for a request.</p>
+    <p class="log"><b>[PDP]:</b> Reads identity, device, location, time and history on every request.</p>
+    <p class="log"><b>[PDP]:</b> 90 full access, 70 step-up, below 50 revoke.</p>
+  </aside>
 </div>
 {% endblock %}
