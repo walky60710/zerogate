@@ -1,27 +1,36 @@
-{% extends "base.html" %}{% block title %}{{ result.resource }}{% endblock %}
+{% extends "base.html" %}{% import "_ui.html" as ui %}{% block title %}{{ result.resource }}{% endblock %}
 {% block body %}
-<div style="display:flex;align-items:center;gap:12px"><h1>{{ result.resource }}</h1><span class="badge ALLOW">ACCESS GRANTED</span></div>
-<p class="sub">{{ result.why }}</p>
-<div class="grid" style="grid-template-columns:2fr 1fr;align-items:start">
-  <div class="card">
-    {% if key == 'records' %}
-      <table><tr><th>Roll No</th><th>Name</th><th>Semester</th><th>CGPA</th></tr>
-      <tr><td>2410030605</td><td>Demo Student A</td><td>V</td><td>8.1</td></tr>
-      <tr><td>2410031297</td><td>Demo Student B</td><td>V</td><td>7.6</td></tr>
-      <tr><td>2410030626</td><td>Demo Student C</td><td>V</td><td>8.4</td></tr></table>
-    {% elif key == 'finance' %}
-      <table><tr><th>Txn</th><th>Account</th><th>Amount (₹)</th><th>Status</th></tr>
-      <tr><td>TX-9012</td><td>Hostel fees</td><td>1,25,000</td><td>Settled</td></tr>
-      <tr><td>TX-9013</td><td>Lab equipment</td><td>4,80,000</td><td>Pending</td></tr>
-      <tr><td>TX-9014</td><td>Scholarship payout</td><td>60,000</td><td>Approved</td></tr></table>
-    {% else %}
-      <table><tr><th>Setting</th><th>Value</th></tr>
-      <tr><td>Cloud tenant</td><td>campus-prod</td></tr><tr><td>Firewall policy</td><td>default-deny</td></tr>
-      <tr><td>Privileged users</td><td>1</td></tr><tr><td>Audit logging</td><td>enabled</td></tr></table>
-    {% endif %}
-    <p class="note" style="margin-top:16px">Sample data only. Refresh this page and it is evaluated again: that is continuous verification.</p>
-    <a class="btn ghost" href="/portal">← Back to portal</a>
+<div class="head">
+  <div>
+    <h1 class="title">{{ result.resource }}</h1>
+    {{ ui.status("ALLOW") }}
+    <p class="lede">{{ result.why }}. Refresh and the gateway checks again.</p>
   </div>
-  <div class="card">{% with score=result.score, signals=result.signals %}{% include "_score.html" %}{% endwith %}</div>
+  <a class="btn secondary" href="/portal">Back to portal</a>
+</div>
+<div class="split">
+  <section aria-label="{{ result.resource }} data">
+    <div class="table-wrap">
+    {% if key == 'records' %}
+      <table><caption class="table-note">Sample data only.</caption>
+      <thead><tr><th scope="col">Roll no</th><th scope="col">Name</th><th scope="col">Semester</th><th scope="col">CGPA</th></tr></thead>
+      <tbody><tr><td class="num">2410030605</td><td>Demo student A</td><td>V</td><td class="num">8.1</td></tr>
+      <tr><td class="num">2410031297</td><td>Demo student B</td><td>V</td><td class="num">7.6</td></tr>
+      <tr><td class="num">2410030626</td><td>Demo student C</td><td>V</td><td class="num">8.4</td></tr></tbody></table>
+    {% elif key == 'finance' %}
+      <table><caption class="table-note">Sample data only.</caption>
+      <thead><tr><th scope="col">Transaction</th><th scope="col">Account</th><th scope="col">Amount (₹)</th><th scope="col">Status</th></tr></thead>
+      <tbody><tr><td class="num">TX-9012</td><td>Hostel fees</td><td class="num">1,25,000</td><td>Settled</td></tr>
+      <tr><td class="num">TX-9013</td><td>Lab equipment</td><td class="num">4,80,000</td><td>Pending</td></tr>
+      <tr><td class="num">TX-9014</td><td>Scholarship payout</td><td class="num">60,000</td><td>Approved</td></tr></tbody></table>
+    {% else %}
+      <table><caption class="table-note">Sample data only.</caption>
+      <thead><tr><th scope="col">Setting</th><th scope="col">Value</th></tr></thead>
+      <tbody><tr><td>Cloud tenant</td><td class="num">campus-prod</td></tr><tr><td>Firewall policy</td><td class="num">default-deny</td></tr>
+      <tr><td>Privileged users</td><td class="num">1</td></tr><tr><td>Audit logging</td><td>On</td></tr></tbody></table>
+    {% endif %}
+    </div>
+  </section>
+  <aside class="aside">{{ ui.score(result.score, result.signals, "Score for this request") }}</aside>
 </div>
 {% endblock %}

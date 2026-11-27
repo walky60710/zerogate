@@ -1,13 +1,21 @@
-{% extends "base.html" %}{% block title %}Step-up verification{% endblock %}
+{% extends "base.html" %}{% import "_ui.html" as ui %}{% block title %}Confirm it's you{% endblock %}
 {% block body %}
-<div class="card" style="max-width:560px">
-  <span class="badge STEP_UP">STEP-UP REQUIRED</span>
-  <h1 style="margin-top:10px">Confirm it's you to open {{ res.name }}</h1>
-  <p class="sub">Your trust score is in the 70-89 band. {{ res.name }} needs {{ res.min_score }}+. A fresh MFA code adds trust for 5 minutes.</p>
-  {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
-  <form method="post">
-    <label>6-digit code</label><input name="code" inputmode="numeric" maxlength="6" autofocus>
-    <div style="margin-top:16px;display:flex;gap:10px"><button class="btn">Verify and continue</button><a class="btn ghost" href="/portal">Cancel</a></div>
-  </form>
+<div class="head">
+  <div>
+    <h1 class="title">Confirm it's you to open {{ res.name }}</h1>
+    {{ ui.status("STEP_UP") }}
+    <p class="lede">Your trust score is between 70 and 89. {{ res.name }} needs {{ res.min_score }}. A fresh code adds 10 points for 5 minutes.</p>
+  </div>
 </div>
+{% if error %}<p class="notice error form-narrow" role="alert">{{ error }} Codes change every 30 seconds, so use the newest one.</p>{% endif %}
+<form method="post" class="form-narrow">
+  <div class="field">
+    <label class="label" for="code">6-digit code</label>
+    <input class="code" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>
+  </div>
+  <div class="actions">
+    <button class="btn" type="submit">Verify and continue</button>
+    <a class="linkbtn" href="/portal">Cancel</a>
+  </div>
+</form>
 {% endblock %}

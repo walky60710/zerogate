@@ -10,30 +10,31 @@
 {% block head %}{% endblock %}
 </head>
 <body>
-<div class="page">
-  <nav class="topbar" aria-label="Main">
-    {% set here = request.path %}
-    <a href="/portal" {% if here.startswith('/portal') or here.startswith('/r/') %}aria-current="page"{% endif %}>Portal</a>
+{% set here = request.path %}
+<header class="header">
+  <a class="brand" href="/">ZeroGate</a>
+  <nav class="nav" aria-label="Main">
+    <a href="/portal" {% if here.startswith('/portal') or here.startswith('/r/') or here.startswith('/stepup') %}aria-current="page"{% endif %}>Portal</a>
     <a href="/dashboard" {% if here.startswith('/dashboard') %}aria-current="page"{% endif %}>Security log</a>
     <a href="/attack-lab" {% if here.startswith('/attack-lab') %}aria-current="page"{% endif %}>Attack lab</a>
     <a href="/simulator" {% if here.startswith('/simulator') %}aria-current="page"{% endif %}>Context simulator</a>
     <a href="/authenticator" {% if here.startswith('/authenticator') %}aria-current="page"{% endif %}>Lab authenticator</a>
     {% if zg.user %}<a href="/logout">Sign out</a>{% else %}<a href="/login" {% if here.startswith('/login') %}aria-current="page"{% endif %}>Sign in</a>{% endif %}
   </nav>
-  <div class="context meta">
-    Device {{ zg.device }}{% if zg.user %} ({{ 'registered' if zg.known else 'unregistered' }}){% endif %}
-    // {{ zg.posture.location }}
-    // {{ 'live clock' if zg.posture.hour < 0 else '%02d:00'|format(zg.posture.hour) }}
-    // OS {{ 'patched' if zg.posture.os_patched else 'NOT patched' }}
-    // Disk {{ 'encrypted' if zg.posture.disk_encrypted else 'NOT encrypted' }}
-    {% if zg.user %}// Trust score {{ zg.score }}{% endif %}
-  </div>
-
-  {% block page %}
-  <main class="legacy">{% block body %}{% endblock %}</main>
-  {% endblock %}
-
+</header>
+<div class="session" aria-label="What the gateway sees about this request">
+  <span>Device<b>{{ zg.device }}</b>{% if zg.user %}<b class="{{ '' if zg.known else 'warn' }}">{{ 'registered' if zg.known else 'unregistered' }}</b>{% endif %}</span>
+  <span>Location<b>{{ zg.posture.location }}</b></span>
+  <span>Time<b>{{ 'live clock' if zg.posture.hour < 0 else '%02d:00'|format(zg.posture.hour) }}</b></span>
+  <span>OS<b class="{{ '' if zg.posture.os_patched else 'warn' }}">{{ 'patched' if zg.posture.os_patched else 'not patched' }}</b></span>
+  <span>Disk<b class="{{ '' if zg.posture.disk_encrypted else 'warn' }}">{{ 'encrypted' if zg.posture.disk_encrypted else 'not encrypted' }}</b></span>
+  {% if zg.user %}<span class="trust">Signed in as<b>{{ zg.user.username }}</b> Trust score<b>{{ zg.score }}</b></span>{% endif %}
 </div>
+
+{% block page %}
+<main class="wrap">{% block body %}{% endblock %}</main>
+{% endblock %}
+
 <script src="{{ url_for('static', filename='ascii-field.js') }}"></script>
 <script>
   document.querySelectorAll("canvas[data-ascii]").forEach(function (c) {

@@ -1,30 +1,44 @@
-{% extends "base.html" %}{% block title %}Portal{% endblock %}
+{% extends "base.html" %}{% import "_ui.html" as ui %}{% block title %}Portal{% endblock %}
 {% block body %}
-<h1>Welcome, {{ zg.user.display.split(' - ')[0] }}</h1>
-<p class="sub">Role: <b>{{ zg.user.role }}</b> · MFA: <b>{{ 'verified' if session.mfa else 'NOT verified' }}</b> · Each card below goes through the gateway when you click it.</p>
-<div class="grid" style="grid-template-columns:2fr 1fr;align-items:start">
+<div class="head">
   <div>
-    <div class="grid g3">
-      {% for key, r in RESOURCES.items() %}
-      <a class="card" href="/r/{{ key }}" style="text-decoration:none;color:inherit;display:block">
-        <div class="muted" style="font-size:12px;font-weight:700;letter-spacing:.5px">{{ r.level|upper }} SENSITIVITY</div>
-        <h2 style="margin:6px 0">{{ r.name }}</h2>
-        <div style="font-size:13px" class="muted">Needs trust ≥ {{ r.min_score }}<br>Roles: {{ r.roles|join(', ') }}</div>
-        <div style="margin-top:14px"><span class="btn" style="padding:7px 12px;font-size:13px">Request access →</span></div>
-      </a>
-      {% endfor %}
-    </div>
-    <h2>Your registered devices</h2>
-    <div class="card">
-      {% if devices %}<table><tr><th>Device ID</th><th>Registered</th></tr>
-      {% for d in devices %}<tr><td class="mono">{{ d.device_id }}{% if d.device_id == zg.device %} (this one){% endif %}</td><td class="muted">{{ d.label[:50] }}</td></tr>{% endfor %}</table>
-      {% else %}<p class="muted" style="margin:0">No registered devices yet. Complete MFA with "register this device" ticked.</p>{% endif %}
-    </div>
+    <h1 class="title">Campus cloud</h1>
+    <p class="lede">Each resource asks the gateway before it opens. Open one to see the decision.</p>
   </div>
-  <div class="card">
-    <div class="muted" style="font-size:12px;font-weight:700;letter-spacing:.5px">YOUR TRUST SCORE RIGHT NOW</div>
-    {% with score=zg.score, signals=zg.signals %}{% include "_score.html" %}{% endwith %}
-    {% if not session.mfa %}<div style="margin-top:14px"><a class="btn" href="/mfa">Verify with MFA</a></div>{% endif %}
+  {% if not session.mfa %}<a class="btn" href="/mfa">Verify with MFA</a>{% endif %}
+</div>
+<div class="split">
+  <div>
+    <section class="block" aria-labelledby="res-h">
+      <div class="meta" id="res-h">Resources</div>
+      <div class="rows">
+        {% for key, r in RESOURCES.items() %}
+        <div class="row">
+          <div>
+            <div class="name">{{ r.name }}</div>
+            <div class="small">{{ r.level }} sensitivity, needs a score of {{ r.min_score }}. Open to {{ r.roles|join(', ') }}.</div>
+          </div>
+          <a class="btn secondary" href="/r/{{ key }}">Open</a>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="block" aria-labelledby="dev-h">
+      <div class="meta" id="dev-h">Your registered devices</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Device</th><th scope="col">Browser</th></tr></thead>
+          <tbody>
+          {% for d in devices %}
+            <tr><td class="num">{{ d.device_id }}{% if d.device_id == zg.device %} (this one){% endif %}</td><td class="why">{{ d.label[:60] }}</td></tr>
+          {% else %}
+            <tr class="empty"><td colspan="2">No registered devices yet. Verify with MFA and keep "Register this device" ticked.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
+  <aside class="aside">{{ ui.score(zg.score, zg.signals, "Your trust score right now") }}</aside>
 </div>
 {% endblock %}

@@ -1,35 +1,42 @@
-{% extends "base.html" %}{% block title %}Attack Lab{% endblock %}
+{% extends "base.html" %}{% import "_ui.html" as ui %}{% block title %}Attack lab{% endblock %}
 {% block body %}
-<div style="display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap">
-  <div><h1>Attack Lab: Perimeter vs Zero Trust</h1>
-  <p class="sub" style="margin:0">Seven real-world scenarios run through both models. The perimeter model trusts anyone with a valid password inside the network; ZeroGate runs the same policy engine as the live portal.</p></div>
-  <form method="post"><button class="btn red">▶ Run all scenarios</button></form>
+<div class="head">
+  <div>
+    <h1 class="title">Attack lab</h1>
+    <p class="lede">Seven scenarios run through the old perimeter model and through ZeroGate's policy engine. Every attacker has a valid password.</p>
+  </div>
+  <form method="post"><button class="btn" type="submit">Run all scenarios</button></form>
 </div>
 {% if summary %}
-<div class="grid" style="grid-template-columns:repeat(3,1fr);margin:20px 0">
-  <div class="card"><div class="muted" style="font-size:12px">Attacks stopped by perimeter model</div><div class="score" style="color:var(--deny)">{{ summary.perimeter_blocked }}/{{ summary.attacks }}</div></div>
-  <div class="card"><div class="muted" style="font-size:12px">Attacks stopped by ZeroGate</div><div class="score" style="color:var(--allow)">{{ summary.zt_blocked }}/{{ summary.attacks }}</div></div>
-  <div class="card"><div class="muted" style="font-size:12px">Legitimate users let through by ZeroGate</div><div class="score" style="color:var(--allow)">{{ summary.legit_ok }}/{{ summary.legit }}</div></div>
-</div>
-<div class="card" style="padding:6px 10px">
-<table>
-  <tr><th>#</th><th>Scenario</th><th>Target</th><th>Perimeter</th><th>ZeroGate</th><th>Why</th></tr>
-  {% for r in results %}
-  <tr>
-    <td class="mono">{{ r.id }}</td>
-    <td><b>{{ r.title }}</b> <span class="badge {{ 'DENY' if r.type == 'attack' else ('STEP_UP' if r.type == 'risky' else 'ALLOW') }}" style="font-size:10px">{{ r.type|upper }}</span><div class="muted" style="font-size:12.5px;margin-top:3px">{{ r.story }}</div></td>
-    <td>{{ r.resource_name }}</td>
-    <td><span class="badge {{ r.perimeter }}">{{ r.perimeter }}</span></td>
-    <td><span class="badge {{ r.zt.decision }}">{{ r.zt.decision }}</span><div style="font-weight:800;margin-top:4px">{{ r.zt.score }}/100</div></td>
-    <td style="font-size:12.5px">{{ r.zt.why }}<div class="muted" style="margin-top:3px">{% for s in r.zt.signals %}{{ s.reason }} ({{ '%+d'|format(s.delta) }}){{ ' · ' if not loop.last }}{% endfor %}</div></td>
-  </tr>
-  {% endfor %}
-</table>
-</div>
-<p class="note" style="margin-top:14px">All decisions were also written to the <a href="/dashboard">Security Dashboard</a>.</p>
-{% else %}
-<div class="grid g3" style="margin-top:20px">
-  {% for s in scenarios %}<div class="card"><div class="mono muted" style="font-size:12px">{{ s.id }} · {{ s.type|upper }}</div><h2 style="margin:6px 0">{{ s.title }}</h2><p class="muted" style="font-size:13.5px;margin:0">{{ s.story }}</p></div>{% endfor %}
+<div class="kpis">
+  <div class="kpi"><div class="meta">Perimeter model</div><div class="v bad">{{ summary.perimeter_blocked }} of {{ summary.attacks }}</div><div class="small">attacks stopped</div></div>
+  <div class="kpi"><div class="meta">ZeroGate</div><div class="v">{{ summary.zt_blocked }} of {{ summary.attacks }}</div><div class="small">attacks stopped</div></div>
+  <div class="kpi"><div class="meta">Real users</div><div class="v">{{ summary.legit_ok }} of {{ summary.legit }}</div><div class="small">let through by ZeroGate</div></div>
 </div>
 {% endif %}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">ID</th><th scope="col">Scenario</th><th scope="col">Target</th><th scope="col">Perimeter</th><th scope="col">ZeroGate</th><th scope="col">Score</th><th scope="col">Why</th></tr></thead>
+    <tbody>
+    {% if results %}
+      {% for r in results %}
+      <tr>
+        <td class="num">{{ r.id }}</td>
+        <td>{{ r.title }}<span class="sub">{{ r.story }}</span></td>
+        <td>{{ r.resource_name }}</td>
+        <td>{{ ui.status(r.perimeter) }}</td>
+        <td>{{ ui.status(r.zt.decision) }}</td>
+        <td class="num">{{ r.zt.score }}</td>
+        <td><span class="why">{{ r.zt.why }}</span>{% if r.zt.signals %}<span class="sub">{% for s in r.zt.signals %}{{ s.reason }} ({{ '%+d'|format(s.delta) }}){{ ' · ' if not loop.last }}{% endfor %}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    {% else %}
+      {% for s in scenarios %}
+      <tr><td class="num">{{ s.id }}</td><td>{{ s.title }}<span class="sub">{{ s.story }}</span></td><td colspan="5" class="why">Not run yet</td></tr>
+      {% endfor %}
+    {% endif %}
+    </tbody>
+  </table>
+</div>
+{% if results %}<p class="small after-table">Every decision is also in the <a href="/dashboard">security log</a>.</p>{% endif %}
 {% endblock %}

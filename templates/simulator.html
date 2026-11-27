@@ -1,40 +1,50 @@
-{% extends "base.html" %}{% block title %}Context Simulator{% endblock %}
+{% extends "base.html" %}{% block title %}Context simulator{% endblock %}
 {% block body %}
-<h1>Context Simulator</h1>
-<p class="sub">In a real deployment these signals come from GeoIP, the system clock and an endpoint agent (e.g. Intune, CrowdStrike). Here you set them for <b>this browser's device</b> so the demo runs on one laptop.</p>
-{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
-<div class="grid g2" style="align-items:start">
-  <form class="card" method="post">
-    <input type="hidden" name="action" value="save">
-    <h2 style="margin-top:0">Device posture &amp; context</h2>
-    <label>Location (GeoIP)</label>
-    <select name="location">{% for l in locations %}<option {{ 'selected' if l == zg.posture.location }}>{{ l }}</option>{% endfor %}</select>
-    <label>Hour of request</label>
-    <select name="hour"><option value="-1" {{ 'selected' if zg.posture.hour < 0 }}>Use real clock</option>
-      {% for h in range(24) %}<option value="{{ h }}" {{ 'selected' if zg.posture.hour == h }}>{{ '%02d'|format(h) }}:00</option>{% endfor %}</select>
-    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="os_patched" style="width:auto" {{ 'checked' if zg.posture.os_patched }}> OS fully patched</label>
-    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="disk_encrypted" style="width:auto" {{ 'checked' if zg.posture.disk_encrypted }}> Disk encrypted</label>
-    <div style="margin-top:16px"><button class="btn">Apply to this device</button></div>
-  </form>
-  <div class="grid">
-    <form class="card" method="post">
-      <input type="hidden" name="action" value="steal">
-      <h2 style="margin-top:0">Attack: steal this session</h2>
-      <p class="muted" style="font-size:14px">Keeps the logged-in session cookie but swaps the device identity, exactly what happens when malware copies a cookie to another machine.</p>
-      <button class="btn red">Replay session from attacker device</button>
-    </form>
-    <form class="card" method="post">
-      <input type="hidden" name="action" value="newdevice">
-      <h2 style="margin-top:0">Become a new device</h2>
-      <p class="muted" style="font-size:14px">Logs out and gives this browser a fresh, unregistered device ID.</p>
-      <button class="btn ghost">New device</button>
-    </form>
-    <form class="card" method="post" onsubmit="return confirm('Reset all demo data?')">
-      <input type="hidden" name="action" value="reset">
-      <h2 style="margin-top:0">Reset demo</h2>
-      <p class="muted" style="font-size:14px">Clears devices, MFA enrolment and logs. Do this before presenting.</p>
-      <button class="btn purple">Reset everything</button>
-    </form>
+<div class="head">
+  <div>
+    <h1 class="title">Context simulator</h1>
+    <p class="lede">Set what the gateway sees about this browser. In production these come from GeoIP, the clock and a device agent.</p>
   </div>
+</div>
+{% if msg %}<p class="notice ok" role="status">{{ msg }}</p>{% endif %}
+<div class="split">
+  <form method="post" class="form-narrow" aria-labelledby="ctx-h">
+    <input type="hidden" name="action" value="save">
+    <h2 class="h2" id="ctx-h">This device</h2>
+    <p class="small intro">Changes apply to the next request.</p>
+    <div class="field">
+      <label class="label" for="location">Location</label>
+      <select id="location" name="location">{% for l in locations %}<option {{ 'selected' if l == zg.posture.location }}>{{ l }}</option>{% endfor %}</select>
+    </div>
+    <div class="field">
+      <label class="label" for="hour">Time of request</label>
+      <select id="hour" name="hour"><option value="-1" {{ 'selected' if zg.posture.hour < 0 }}>Use the real clock</option>
+        {% for h in range(24) %}<option value="{{ h }}" {{ 'selected' if zg.posture.hour == h }}>{{ '%02d'|format(h) }}:00</option>{% endfor %}</select>
+    </div>
+    <label class="check"><input type="checkbox" name="os_patched" {{ 'checked' if zg.posture.os_patched }}> Operating system fully patched</label>
+    <label class="check"><input type="checkbox" name="disk_encrypted" {{ 'checked' if zg.posture.disk_encrypted }}> Disk encrypted</label>
+    <div class="actions"><button class="btn" type="submit">Apply to this device</button></div>
+  </form>
+
+  <aside class="aside">
+    <div class="meta">Attack and lab tools</div>
+    <div class="rows">
+      <form method="post" class="row">
+        <input type="hidden" name="action" value="steal">
+        <div><div class="name">Replay this session</div><p class="small">Keeps the session cookie but swaps the device, like malware copying a cookie.</p></div>
+        <button class="btn secondary" type="submit">Replay</button>
+      </form>
+      <form method="post" class="row">
+        <input type="hidden" name="action" value="newdevice">
+        <div><div class="name">Become a new device</div><p class="small">Signs out and gives this browser a fresh, unregistered device.</p></div>
+        <button class="btn secondary" type="submit">New device</button>
+      </form>
+      <form method="post" class="row" onsubmit="return confirm('Clear all devices, MFA set-up and the log?')">
+        <input type="hidden" name="action" value="reset">
+        <div><div class="name">Reset the demo</div><p class="small">Clears devices, MFA set-up and the log. Do this before presenting.</p></div>
+        <button class="btn secondary" type="submit">Reset</button>
+      </form>
+    </div>
+  </aside>
 </div>
 {% endblock %}

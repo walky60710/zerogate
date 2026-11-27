@@ -1,25 +1,25 @@
-{% extends "base.html" %}{% block title %}Blocked{% endblock %}
+{% extends "base.html" %}{% import "_ui.html" as ui %}{% block title %}{{ 'Session revoked' if revoked else 'Access denied' }}{% endblock %}
 {% block body %}
-<div style="display:flex;align-items:center;gap:12px">
-  <h1>{{ 'Session revoked' if revoked else 'Access denied' }}</h1>
-  <span class="badge {{ result.decision }}">{{ result.decision }}</span>
+<div class="head">
+  <div>
+    <h1 class="title">{{ 'Session revoked' if revoked else 'Access denied' }}</h1>
+    {{ ui.status(result.decision) }}
+    <p class="lede">{{ result.resource }}: {{ result.why }}.</p>
+  </div>
+  <a class="btn{{ '' if revoked else ' secondary' }}" href="{{ '/login' if revoked else '/portal' }}">{{ 'Sign in again' if revoked else 'Back to portal' }}</a>
 </div>
-<p class="sub">{{ result.resource }} · {{ result.why }}</p>
-<div class="grid g2" style="align-items:start">
-  <div class="card">
-    {% with score=result.score, signals=result.signals %}{% include "_score.html" %}{% endwith %}
-  </div>
-  <div class="card">
-    <h2 style="margin-top:0">What happened</h2>
+<div class="split">
+  <section class="stack-16" aria-label="What happened">
+    <h2 class="h2">What happened</h2>
     {% if revoked %}
-      <p>The trust score fell below 50, so ZeroGate assumed a breach and <b>terminated the whole session</b>. The user must sign in again with MFA on a trusted device.</p>
+      <p class="body-2">The trust score fell below 50, so the gateway assumed a breach and ended the whole session. Sign in again with MFA on a registered device.</p>
     {% elif 'least privilege' in result.why %}
-      <p>The user is authenticated, but their role is not allowed to use this resource. <b>Being inside the network or logged in is not enough.</b></p>
+      <p class="body-2">You are signed in, but your role is not allowed to open this resource. Being inside the network or logged in is not enough.</p>
     {% else %}
-      <p>The request did not earn enough trust for this resource. Fix the signals on the left (MFA, registered device, patched OS) and try again.</p>
+      <p class="body-2">This request did not earn enough trust for this resource. Verify with MFA, use a registered device, or fix the device's patches, then try again.</p>
     {% endif %}
-    <p class="note">Logged to the Security Dashboard with every signal that contributed.</p>
-    <a class="btn ghost" href="{{ '/login' if revoked else '/portal' }}">{{ 'Sign in again' if revoked else '← Back to portal' }}</a>
-  </div>
+    <p class="small">The decision and every signal behind it are in the <a href="/dashboard">security log</a>.</p>
+  </section>
+  <aside class="aside">{{ ui.score(result.score, result.signals, "Score for this request") }}</aside>
 </div>
 {% endblock %}

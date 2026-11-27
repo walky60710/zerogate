@@ -1,40 +1,50 @@
-{% extends "base.html" %}{% block title %}Security Dashboard{% endblock %}
+{% extends "base.html" %}{% block title %}Security log{% endblock %}
 {% block body %}
-<div style="display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap">
-  <div><h1>Security Operations Dashboard</h1><p class="sub" style="margin:0">Every policy decision the gateway makes, live. Refreshes every 2 seconds.</p></div>
-  <button class="btn ghost" onclick="fetch('/api/clear-logs',{method:'POST'}).then(load)">Clear log</button>
+<div class="head">
+  <div>
+    <h1 class="title">Security log</h1>
+    <p class="lede">Every decision the gateway makes, with the reason. Updates every 2 seconds.</p>
+  </div>
+  <button class="btn secondary" type="button" id="clear">Clear log</button>
 </div>
-<div class="grid" style="grid-template-columns:repeat(5,1fr);margin:20px 0">
-  <div class="card"><div class="muted" style="font-size:12px">Decisions</div><div class="score" id="c-all">0</div></div>
-  <div class="card"><div class="muted" style="font-size:12px">Allowed</div><div class="score" style="color:var(--allow)" id="c-allow">0</div></div>
-  <div class="card"><div class="muted" style="font-size:12px">Step-up</div><div class="score" style="color:var(--step)" id="c-step">0</div></div>
-  <div class="card"><div class="muted" style="font-size:12px">Denied</div><div class="score" style="color:var(--deny)" id="c-deny">0</div></div>
-  <div class="card"><div class="muted" style="font-size:12px">Sessions revoked</div><div class="score" style="color:var(--rev)" id="c-rev">0</div></div>
+<div class="kpis" aria-live="polite">
+  <div class="kpi"><div class="meta">Decisions</div><div class="v" id="c-all">0</div><div class="small">in this log</div></div>
+  <div class="kpi"><div class="meta">Allowed</div><div class="v" id="c-allow">0</div><div class="small" id="p-allow">of 0 decisions</div></div>
+  <div class="kpi"><div class="meta">Step-up</div><div class="v" id="c-step">0</div><div class="small" id="p-step">of 0 decisions</div></div>
+  <div class="kpi"><div class="meta">Denied or revoked</div><div class="v bad" id="c-block">0</div><div class="small" id="p-block">of 0 decisions</div></div>
 </div>
-<div class="card" style="padding:6px 10px">
-  <table><thead><tr><th>Time</th><th>User</th><th>Device</th><th>Resource</th><th>Score</th><th>Decision</th><th>Reason / signals</th></tr></thead>
-  <tbody id="rows"><tr><td colspan="7" class="muted">No events yet.</td></tr></tbody></table>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Time</th><th scope="col">User</th><th scope="col">Device</th><th scope="col">Resource</th><th scope="col">Score</th><th scope="col">Decision</th><th scope="col">Reason</th></tr></thead>
+    <tbody id="rows"><tr class="empty"><td colspan="7">No decisions yet. Sign in and open a resource, or run the attack lab.</td></tr></tbody>
+  </table>
 </div>
 <script>
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function load(){
+// ai-design-check-ignore-file no-placeholder-data -- the revoke status glyph is a bracketed x by design, not sample data
+const GLYPH = {ALLOW:["[+]","allow"],STEP_UP:["[~]","step_up"],DENY:["[-]","deny"],REVOKE:["[x]","revoke"],PASSWORD_OK:["[i]","info"],MFA_OK:["[i]","info"],FAILED:["[!]","failed"]};
+const LABEL = {ALLOW:"ALLOW",STEP_UP:"STEP-UP",DENY:"DENY",REVOKE:"REVOKE",PASSWORD_OK:"PASSWORD OK",MFA_OK:"MFA OK",FAILED:"FAILED"};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function load() {
   let rows = [];
-  try { rows = await (await fetch('/api/logs')).json(); } catch(e) { return; }
-  const pol = rows.filter(r => ['ALLOW','STEP_UP','DENY','REVOKE'].includes(r.decision));
-  const n = d => pol.filter(r => r.decision === d).length;
-  document.getElementById('c-all').textContent = pol.length;
-  document.getElementById('c-allow').textContent = n('ALLOW');
-  document.getElementById('c-step').textContent = n('STEP_UP');
-  document.getElementById('c-deny').textContent = n('DENY');
-  document.getElementById('c-rev').textContent = n('REVOKE');
-  document.getElementById('rows').innerHTML = rows.length ? rows.map(r => `<tr>
-    <td class="mono">${esc(r.time)}</td><td>${esc(r.username)}</td>
-    <td class="mono" style="font-size:12px">${esc(r.device)}${r.source !== 'live' ? ' <span class="muted">('+esc(r.source)+')</span>' : ''}</td>
-    <td>${esc(r.resource)}</td><td><b>${r.score ?? '-'}</b></td>
-    <td><span class="badge ${esc(r.decision)}">${esc(r.decision)}</span></td>
-    <td>${esc(r.why)}${r.signals.length ? '<div class="muted" style="font-size:12px;margin-top:3px">' + r.signals.map(s => esc(s.reason) + ' (' + (s.delta > 0 ? '+' : '') + s.delta + ')').join(' · ') + '</div>' : ''}</td>
-  </tr>`).join('') : '<tr><td colspan="7" class="muted">No events yet.</td></tr>';
+  try { rows = await (await fetch("/api/logs")).json(); } catch (e) { return; }
+  const pol = rows.filter(r => ["ALLOW","STEP_UP","DENY","REVOKE"].includes(r.decision));
+  const n = d => pol.filter(r => d.includes(r.decision)).length;
+  const total = pol.length, pct = x => total ? Math.round(100 * x / total) + "% of " + total + " decisions" : "of 0 decisions";
+  document.getElementById("c-all").textContent = total;
+  document.getElementById("c-allow").textContent = n(["ALLOW"]); document.getElementById("p-allow").textContent = pct(n(["ALLOW"]));
+  document.getElementById("c-step").textContent = n(["STEP_UP"]); document.getElementById("p-step").textContent = pct(n(["STEP_UP"]));
+  document.getElementById("c-block").textContent = n(["DENY","REVOKE"]); document.getElementById("p-block").textContent = pct(n(["DENY","REVOKE"]));
+  document.getElementById("rows").innerHTML = rows.length ? rows.map(r => {
+    const g = GLYPH[r.decision] || ["[?]","info"];
+    const sig = r.signals.length ? '<span class="sub">' + r.signals.map(s => esc(s.reason) + " (" + (s.delta > 0 ? "+" : "") + s.delta + ")").join(" · ") + "</span>" : "";
+    return `<tr><td class="num">${esc(r.time)}</td><td>${esc(r.username)}</td>
+      <td class="num">${esc(r.device)}${r.source !== "live" ? " (" + esc(r.source) + ")" : ""}</td>
+      <td>${esc(r.resource)}</td><td class="num">${r.score ?? "–"}</td>
+      <td><span class="status ${g[1]}">${g[0]} ${LABEL[r.decision] || esc(r.decision)}</span></td>
+      <td><span class="why">${esc(r.why)}</span>${sig}</td></tr>`;
+  }).join("") : '<tr class="empty"><td colspan="7">No decisions yet. Sign in and open a resource, or run the attack lab.</td></tr>';
 }
+document.getElementById("clear").addEventListener("click", () => fetch("/api/clear-logs", {method: "POST"}).then(load));
 load(); setInterval(load, 2000);
 </script>
 {% endblock %}

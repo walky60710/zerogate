@@ -1,0 +1,24 @@
+{# ai-design-check-ignore-file no-placeholder-data -- the revoke status glyph is a bracketed x by design, not sample data #}
+{# Shared UI pieces. Import with: {% import "_ui.html" as ui %} #}
+
+{% macro status(decision) -%}
+{%- set map = {
+  "ALLOW": ("[+]", "Allow", "allow"), "STEP_UP": ("[~]", "Step-up", "step_up"),
+  "DENY": ("[-]", "Deny", "deny"), "REVOKE": ("[x]", "Revoke", "revoke"),
+  "PASSWORD_OK": ("[i]", "Password ok", "info"), "MFA_OK": ("[i]", "MFA ok", "info"), "FAILED": ("[!]", "Failed", "failed")
+} -%}
+{%- set m = map.get(decision, ("[?]", decision, "info")) -%}
+<span class="status {{ m[2] }}">{{ m[0] }} {{ m[1]|upper }}</span>
+{%- endmacro %}
+
+{% macro score(score, signals, label="Trust score") -%}
+<div class="meta">{{ label }}</div>
+<div class="figure figure-score">{{ score }}<span class="small"> / 100</span></div>
+<div class="meter{{ ' low' if score < 70 }}"><i style="width:{{ score }}%"></i></div>
+<p class="small">90 or more: full access. 70 to 89: step-up. Below 70: denied. Below 50: session revoked.</p>
+<div class="signals">
+  <div><span>Starting score</span><span class="d">100</span></div>
+  {% for s in signals %}<div><span>{{ s.reason }}</span><span class="d{{ ' neg' if s.delta < 0 }}">{{ '%+d'|format(s.delta) }}</span></div>
+  {% else %}<div><span>No risk signals on this request</span><span class="d">0</span></div>{% endfor %}
+</div>
+{%- endmacro %}
