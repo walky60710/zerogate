@@ -1,0 +1,11 @@
+{% set s = score %}
+{% set col = '#15803d' if s >= 90 else ('#b45309' if s >= 70 else ('#b91c1c' if s >= 50 else '#7e22ce')) %}
+<div class="score" style="color:{{ col }}">{{ s }}<span style="font-size:18px;color:#94a3b8">/100</span></div>
+<div class="meter"><i style="width:{{ s }}%;background:{{ col }}"></i></div>
+<div class="muted" style="font-size:12px;margin-bottom:10px">90+ full · 70-89 limited/step-up · &lt;70 deny · &lt;50 revoke</div>
+<div class="sig"><span>Baseline</span><span>100</span></div>
+{% for x in signals %}
+<div class="sig"><span>{{ x.reason }}</span><span class="{{ 'neg' if x.delta < 0 else 'pos' }}">{{ '%+d'|format(x.delta) }}</span></div>
+{% else %}
+<div class="sig"><span>No risk signals detected</span><span class="pos">0</span></div>
+{% endfor %}

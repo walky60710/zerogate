@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Step-up verification{% endblock %}
+{% block body %}
+<div class="card" style="max-width:560px">
+  <span class="badge STEP_UP">STEP-UP REQUIRED</span>
+  <h1 style="margin-top:10px">Confirm it's you to open {{ res.name }}</h1>
+  <p class="sub">Your trust score is in the 70-89 band. {{ res.name }} needs {{ res.min_score }}+. A fresh MFA code adds trust for 5 minutes.</p>
+  {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+  <form method="post">
+    <label>6-digit code</label><input name="code" inputmode="numeric" maxlength="6" autofocus>
+    <div style="margin-top:16px;display:flex;gap:10px"><button class="btn">Verify and continue</button><a class="btn ghost" href="/portal">Cancel</a></div>
+  </form>
+</div>
+{% endblock %}

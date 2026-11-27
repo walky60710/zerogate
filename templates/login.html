@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block title %}Log in{% endblock %}
+{% block body %}
+<div class="grid g2" style="align-items:start">
+  <div class="card">
+    <h1>Sign in to the campus cloud</h1>
+    <p class="sub">A password only opens a <b>low-trust</b> session. Every resource is re-checked on every click.</p>
+    {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+    <form method="post">
+      <label>Username</label><input name="username" autocomplete="username" autofocus>
+      <label>Password</label><input name="password" type="password" autocomplete="current-password">
+      <div style="margin-top:18px"><button class="btn">Continue</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Demo accounts</h2>
+    <table>
+      <tr><th>User</th><th>Password</th><th>Role</th><th>Can open</th></tr>
+      <tr><td>alice</td><td class="mono">Alice@123</td><td>admin</td><td>Records, Finance, Admin</td></tr>
+      <tr><td>bob</td><td class="mono">Bob@123</td><td>finance</td><td>Records, Finance</td></tr>
+      <tr><td>charlie</td><td class="mono">Charlie@123</td><td>student</td><td>Records</td></tr>
+    </table>
+    <p class="note" style="margin-top:14px">Tip for the live demo: use a normal window as the real user and an <b>incognito window</b> as the attacker. Incognito has no device cookie, so ZeroGate sees an unknown device.</p>
+  </div>
+</div>
+{% endblock %}

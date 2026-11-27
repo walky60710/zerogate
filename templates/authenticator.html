@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Lab Authenticator{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="{{ remaining if remaining > 0 else 1 }}">{% endblock %}
+{% block body %}
+<h1>Lab Authenticator</h1>
+<p class="sub">Backup for the live demo when a phone is not available. Shows the same codes Google Authenticator would. <b>A real deployment never exposes this page.</b></p>
+<div class="grid g3">
+  {% for u in users %}<div class="card"><div class="muted">{{ u.username }}</div><div class="score mono" style="letter-spacing:4px">{{ u.code }}</div></div>{% endfor %}
+</div>
+<p class="muted" style="margin-top:14px">Codes rotate in {{ remaining }} s (page refreshes itself).</p>
+{% endblock %}

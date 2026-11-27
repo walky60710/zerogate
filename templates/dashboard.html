@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block title %}Security Dashboard{% endblock %}
+{% block body %}
+<div style="display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <div><h1>Security Operations Dashboard</h1><p class="sub" style="margin:0">Every policy decision the gateway makes, live. Refreshes every 2 seconds.</p></div>
+  <button class="btn ghost" onclick="fetch('/api/clear-logs',{method:'POST'}).then(load)">Clear log</button>
+</div>
+<div class="grid" style="grid-template-columns:repeat(5,1fr);margin:20px 0">
+  <div class="card"><div class="muted" style="font-size:12px">Decisions</div><div class="score" id="c-all">0</div></div>
+  <div class="card"><div class="muted" style="font-size:12px">Allowed</div><div class="score" style="color:var(--allow)" id="c-allow">0</div></div>
+  <div class="card"><div class="muted" style="font-size:12px">Step-up</div><div class="score" style="color:var(--step)" id="c-step">0</div></div>
+  <div class="card"><div class="muted" style="font-size:12px">Denied</div><div class="score" style="color:var(--deny)" id="c-deny">0</div></div>
+  <div class="card"><div class="muted" style="font-size:12px">Sessions revoked</div><div class="score" style="color:var(--rev)" id="c-rev">0</div></div>
+</div>
+<div class="card" style="padding:6px 10px">
+  <table><thead><tr><th>Time</th><th>User</th><th>Device</th><th>Resource</th><th>Score</th><th>Decision</th><th>Reason / signals</th></tr></thead>
+  <tbody id="rows"><tr><td colspan="7" class="muted">No events yet.</td></tr></tbody></table>
+</div>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function load(){
+  let rows = [];
+  try { rows = await (await fetch('/api/logs')).json(); } catch(e) { return; }
+  const pol = rows.filter(r => ['ALLOW','STEP_UP','DENY','REVOKE'].includes(r.decision));
+  const n = d => pol.filter(r => r.decision === d).length;
+  document.getElementById('c-all').textContent = pol.length;
+  document.getElementById('c-allow').textContent = n('ALLOW');
+  document.getElementById('c-step').textContent = n('STEP_UP');
+  document.getElementById('c-deny').textContent = n('DENY');
+  document.getElementById('c-rev').textContent = n('REVOKE');
+  document.getElementById('rows').innerHTML = rows.length ? rows.map(r => `<tr>
+    <td class="mono">${esc(r.time)}</td><td>${esc(r.username)}</td>
+    <td class="mono" style="font-size:12px">${esc(r.device)}${r.source !== 'live' ? ' <span class="muted">('+esc(r.source)+')</span>' : ''}</td>
+    <td>${esc(r.resource)}</td><td><b>${r.score ?? '-'}</b></td>
+    <td><span class="badge ${esc(r.decision)}">${esc(r.decision)}</span></td>
+    <td>${esc(r.why)}${r.signals.length ? '<div class="muted" style="font-size:12px;margin-top:3px">' + r.signals.map(s => esc(s.reason) + ' (' + (s.delta > 0 ? '+' : '') + s.delta + ')').join(' · ') + '</div>' : ''}</td>
+  </tr>`).join('') : '<tr><td colspan="7" class="muted">No events yet.</td></tr>';
+}
+load(); setInterval(load, 2000);
+</script>
+{% endblock %}

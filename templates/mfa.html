@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block title %}Verify{% endblock %}
+{% block body %}
+<div class="grid g2" style="align-items:start">
+  <div class="card">
+    <h1>Verify it's really you</h1>
+    <p class="sub">Enter the 6-digit code from your authenticator app (TOTP, RFC 6238).</p>
+    {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+    <form method="post">
+      <label>6-digit code</label><input name="code" inputmode="numeric" maxlength="6" autofocus placeholder="123456">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="trust" checked style="width:auto"> Register this device as mine</label>
+      <div style="margin-top:18px;display:flex;gap:10px">
+        <button class="btn">Verify</button>
+        <a class="btn ghost" href="/portal">Skip (stay low-trust)</a>
+      </div>
+    </form>
+    <p class="note" style="margin-top:16px">No phone handy? Open <a href="/authenticator" target="_blank">Lab Authenticator</a> to read the current code.</p>
+  </div>
+  <div class="card">
+    {% if qr %}
+      <h2 style="margin-top:0">First time: enrol MFA</h2>
+      <p class="muted" style="font-size:14px">Scan with Google Authenticator, Microsoft Authenticator or iOS Passwords.</p>
+      <img src="{{ qr }}" alt="TOTP QR code" style="width:220px;height:220px">
+      <p class="mono muted" style="font-size:12px">Secret: {{ user.totp_secret }}</p>
+    {% else %}
+      <h2 style="margin-top:0">MFA already enrolled</h2>
+      <p class="muted">Use the ZeroGate entry for <b>{{ user.username }}</b> in your authenticator.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
