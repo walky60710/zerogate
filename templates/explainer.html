@@ -1,0 +1,174 @@
+{% extends "base.html" %}{% block title %}Zero trust, explained{% endblock %}
+{# ai-design-check-ignore-file no-placeholder-data -- the revoke status glyph is a bracketed x by design, not sample data #}
+{% set parts = [
+  (1, "Identity check", "", "Proves who you are.", "Asks for your password, a 6-digit code from your phone, and notices whether this device is one it already knows.", "/authenticator", "Set up your code"),
+  (2, "Gateway", "PEP", "Stops every click.", "Stands in front of every page and holds each click until the rulebook decides.", "/portal", "Open the portal"),
+  (3, "Rulebook", "PDP", "Scores and decides.", "Starts you at 100 points, takes points away for anything unusual, then lets you in, asks again or says no.", "/portal", "See your score"),
+  (4, "Security log", "", "Records every decision.", "Writes down each decision and the exact reasons, as it happens.", "/dashboard", "Open the security log"),
+  (5, "Attack lab", "", "Proves it works.", "Runs seven attacks against old security and against ZeroGate, side by side. Play the attacker yourself in the context simulator.", "/attack-lab", "Run the attacks"),
+] %}
+{% block page %}
+<main class="explainer">
+  <section class="hero" id="zero-trust" aria-labelledby="ex-h1">
+    <canvas data-ascii aria-hidden="true"></canvas>
+    <div class="hero-copy">
+      <h1 class="display" id="ex-h1">Zero trust, explained</h1>
+      <p class="lede">Old security trusts you once you're inside. Zero trust checks every request, every time. ZeroGate does it in five parts, and you can try to break it.</p>
+      <p class="mono score-line">{{ parts|length }} parts // {{ summary.tests }} attack tests // {{ summary.zt_blocked }} of {{ summary.attacks }} attacks stopped</p>
+      <div class="actions hero-actions">
+        <a class="btn" href="/login">Try the demo</a>
+        <a href="#parts">See the five parts</a>
+      </div>
+    </div>
+  </section>
+
+  <nav class="toc" aria-label="On this page">
+    <a href="#zero-trust">What zero trust is</a>
+    <a href="#changes">What changes</a>
+    <a href="#parts">The five parts</a>
+    <a href="#everyday">In everyday terms</a>
+    <a href="#proved">What it proved</a>
+  </nav>
+
+  <div class="wrap ex-body">
+    <section class="ex-section" id="changes" aria-labelledby="changes-h">
+      <h2 class="title" id="changes-h">What changes with zero trust</h2>
+      <p class="lede">Same password. Very different result.</p>
+      <div class="compare" role="table" aria-label="Old perimeter security compared with ZeroGate">
+        <div class="compare-row compare-head" role="row">
+          <span role="columnheader">Old perimeter security</span><span role="columnheader">ZeroGate</span>
+        </div>
+        {% for old, new in [
+          ("Checks you once, at the front door.", "Checks you on every click."),
+          ("A correct password opens everything.", "A password alone opens a low-trust session."),
+          ("Once inside, you can reach everything.", "You reach only what your role needs."),
+          ("If something goes wrong, no one knows why.", "Every decision is written down with its reasons."),
+        ] %}
+        <div class="compare-row" role="row">
+          <span role="cell"><em class="compare-tag">Before</em>{{ old }}</span>
+          <span role="cell"><em class="compare-tag">With ZeroGate</em>{{ new }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="ex-section" id="parts" aria-labelledby="parts-h">
+      <h2 class="title" id="parts-h">ZeroGate in five parts</h2>
+      <p class="lede">Parts 1 to 4 work on every click. Part 5 attacks them to prove they hold.</p>
+      <ol class="parts">
+        {% for n, name, tech, job, what, href, cta in parts %}
+        <li class="part">
+          <span class="part-n mono">{{ n }}</span>
+          <div class="part-name">
+            <h3 class="h2">{{ name }}{% if tech %} <span class="tech mono">{{ tech }}</span>{% endif %}</h3>
+            <p class="part-job">{{ job }}</p>
+          </div>
+          <p class="body-2">{{ what }}</p>
+          <a class="part-link" href="{{ href }}">{{ cta }}</a>
+        </li>
+        {% endfor %}
+      </ol>
+
+      <h3 class="h2 sub-h">The rulebook's four answers</h3>
+      <div class="answers">
+        {% for glyph, label, cls, when, see in [
+          ("[+]", "Allow", "allow", "Score 90 to 100, or enough for that page", "The page opens."),
+          ("[~]", "Step-up", "step_up", "Score 70 to 89", "“Confirm it’s you” and a code box."),
+          ("[-]", "Deny", "deny", "Score below 70, or the wrong role", "“Access denied” and the reason."),
+          ("[x]", "Revoke", "revoke", "Score below 50", "“Session revoked”. Sign in again."),
+        ] %}
+        <div class="answer">
+          <span class="status {{ cls }}">{{ glyph }} {{ label|upper }}</span>
+          <p class="answer-when">{{ when }}</p>
+          <p class="small">{{ see }}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="ex-section" id="everyday" aria-labelledby="everyday-h">
+      <h2 class="title" id="everyday-h">How ZeroGate works, in everyday terms</h2>
+      <p class="lede">Think of a building with a guard at every door. Each part of ZeroGate has an everyday version.</p>
+      <div class="table-wrap">
+        <table class="glossary">
+          <thead><tr><th scope="col">Part</th><th scope="col">Idea</th><th scope="col">In everyday terms</th><th scope="col">In ZeroGate</th></tr></thead>
+          <tbody>
+            {% for n, idea, plain, zg_ in [
+              (1, "ID and a changing code", "Showing your ID isn't enough. You also read out a code from your phone that changes every 30 seconds.", "Password plus the 6-digit code."),
+              (1, "A known phone", "The building already knows your phone. One it has never seen gets a closer look.", "Registered devices."),
+              (2, "A guard at every door", "Not just at the entrance. Every room checks you, every time you walk in.", "The gateway in front of every page."),
+              (3, "Points", "Everyone starts at 100. Anything odd, like a new phone at 3 AM, costs points.", "The trust score, on every click."),
+              (3, "The right key", "A visitor pass opens the meeting rooms, not the server room.", "Roles: student, finance, admin."),
+              (3, "Show me again", "Points a bit low? You're asked for your code once more.", "Step-up, scores 70 to 89."),
+              (3, "Pass cancelled", "Points very low? Your pass stops working and you start over.", "Revoke, scores below 50."),
+              (4, "The logbook", "Every entry and every refusal is written down, with the reason.", "The security log."),
+              (5, "The drill", "Break-ins staged on purpose, to check the guards really work.", "The attack lab."),
+            ] %}
+            <tr><td class="num">{{ n }}</td><td class="idea">{{ idea }}</td><td class="why">{{ plain }}</td><td class="inzg">{{ zg_ }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="h2 sub-h">One click, start to finish</h3>
+      <ol class="steps">
+        <li><span class="part-n mono">&nbsp;</span><p><b>You click</b> Finance ledger.</p></li>
+        <li><span class="part-n mono">2</span><p><b>The gateway</b> stops the click.</p></li>
+        <li><span class="part-n mono">1</span><p><b>The identity check</b> reports: right password, code entered, known laptop.</p></li>
+        <li><span class="part-n mono">3</span><p><b>The rulebook</b> scores it 100. Finance needs 85, so you're in.</p></li>
+        <li><span class="part-n mono">4</span><p><b>The security log</b> writes it down with the reasons.</p></li>
+      </ol>
+    </section>
+
+    <section class="ex-section" id="proved" aria-labelledby="proved-h">
+      <h2 class="title" id="proved-h">What ZeroGate proved</h2>
+      <p class="lede">We built all five parts, then attacked them {{ summary.tests }} ways. Every attacker had the real password.</p>
+      <div class="kpis results">
+        <div class="kpi"><div class="meta">Old perimeter security</div><div class="v bad">{{ summary.perimeter_blocked }} of {{ summary.attacks }}</div><p class="small">attacks stopped</p></div>
+        <div class="kpi"><div class="meta">ZeroGate</div><div class="v">{{ summary.zt_blocked }} of {{ summary.attacks }}</div><p class="small">attacks stopped</p></div>
+        <div class="kpi"><div class="meta">ZeroGate</div><div class="v">{{ summary.legit_ok }} of {{ summary.legit }}</div><p class="small">real users still let in</p></div>
+      </div>
+
+      <h3 class="h2 sub-h">Three things this proved</h3>
+      <ol class="findings">
+        <li><span><b>A stolen password is not enough.</b> Without the phone code and a known device, the attacker scored 15 and the session ended.</span></li>
+        <li><span><b>Security does not have to lock people out.</b> A real user on an unpatched laptop was asked for a code, not blocked.</span></li>
+        <li><span><b>Every decision can be explained.</b> The log shows which signal cost how many points.</span></li>
+      </ol>
+
+      <div class="recap">
+        <div class="meta">ZeroGate in one breath</div>
+        <ol>
+          {% for n, name, tech, job, what, href, cta in parts %}
+          <li><span class="part-n mono">{{ n }}</span><span><b>{{ name }}</b> {{ job[0]|lower }}{{ job[1:] }}</span></li>
+          {% endfor %}
+        </ol>
+      </div>
+
+      <p class="body-2 closing">Now try to break in. Sign in as a demo user, then play the attacker in the context simulator.</p>
+      <div class="actions">
+        <a class="btn" href="/login">Try the demo</a>
+        <a class="btn secondary" href="/attack-lab">Open the attack lab</a>
+      </div>
+    </section>
+  </div>
+
+  <footer class="ex-footer wrap">
+    <p class="small">ZeroGate is a major project at IILM University, Greater Noida. Guide: Dr. Ashok Kumar. Demo data only. Built on the NIST SP 800-207 zero trust model.</p>
+  </footer>
+</main>
+<script>
+  (function () {
+    var links = Array.prototype.slice.call(document.querySelectorAll(".toc a"));
+    var map = {};
+    links.forEach(function (a) { map[a.getAttribute("href").slice(1)] = a; });
+    function mark(id) { links.forEach(function (a) { if (a === map[id]) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); }
+    mark("zero-trust");
+    if (!("IntersectionObserver" in window)) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) mark(e.target.id); });
+    }, { rootMargin: "-30% 0px -60% 0px" });
+    Object.keys(map).forEach(function (id) { var el = document.getElementById(id); if (el) io.observe(el); });
+  })();
+</script>
+{% endblock %}

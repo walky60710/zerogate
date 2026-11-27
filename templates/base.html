@@ -11,17 +11,23 @@
 </head>
 <body>
 {% set here = request.path %}
-<header class="header">
+<header class="header" data-open="false">
   <a class="brand" href="/">ZeroGate</a>
-  <nav class="nav" aria-label="Main">
-    <a href="/portal" {% if here.startswith('/portal') or here.startswith('/r/') or here.startswith('/stepup') %}aria-current="page"{% endif %}>Portal</a>
-    <a href="/dashboard" {% if here.startswith('/dashboard') %}aria-current="page"{% endif %}>Security log</a>
-    <a href="/attack-lab" {% if here.startswith('/attack-lab') %}aria-current="page"{% endif %}>Attack lab</a>
-    <a href="/simulator" {% if here.startswith('/simulator') %}aria-current="page"{% endif %}>Context simulator</a>
-    <a href="/authenticator" {% if here.startswith('/authenticator') %}aria-current="page"{% endif %}>Lab authenticator</a>
-    {% if zg.user %}<a href="/logout">Sign out</a>{% else %}<a href="/login" {% if here.startswith('/login') %}aria-current="page"{% endif %}>Sign in</a>{% endif %}
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+    <svg class="i-open" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    <svg class="i-close" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <nav class="nav" id="site-nav" aria-label="Main">
+    <a style="--i:0" href="/explainer" {% if here.startswith('/explainer') %}aria-current="page"{% endif %}>Explainer</a>
+    <a style="--i:1" href="/portal" {% if here.startswith('/portal') or here.startswith('/r/') or here.startswith('/stepup') %}aria-current="page"{% endif %}>Portal</a>
+    <a style="--i:2" href="/dashboard" {% if here.startswith('/dashboard') %}aria-current="page"{% endif %}>Security log</a>
+    <a style="--i:3" href="/attack-lab" {% if here.startswith('/attack-lab') %}aria-current="page"{% endif %}>Attack lab</a>
+    <a style="--i:4" href="/simulator" {% if here.startswith('/simulator') %}aria-current="page"{% endif %}>Context simulator</a>
+    <a style="--i:5" href="/authenticator" {% if here.startswith('/authenticator') %}aria-current="page"{% endif %}>Lab authenticator</a>
+    {% if zg.user %}<a style="--i:6" href="/logout">Sign out</a>{% else %}<a style="--i:6" href="/login" {% if here.startswith('/login') %}aria-current="page"{% endif %}>Sign in</a>{% endif %}
   </nav>
 </header>
+<div class="scrim" aria-hidden="true"></div>
 <div class="session" aria-label="What the gateway sees about this request">
   <span>Device<b>{{ zg.device }}</b>{% if zg.user %}<b class="{{ '' if zg.known else 'warn' }}">{{ 'registered' if zg.known else 'unregistered' }}</b>{% endif %}</span>
   <span>Location<b>{{ zg.posture.location }}</b></span>
@@ -37,6 +43,22 @@
 
 <script src="{{ url_for('static', filename='ascii-field.js') }}"></script>
 <script>
+  (function () {
+    var header = document.querySelector(".header"), btn = header.querySelector(".menu-btn"), scrim = document.querySelector(".scrim");
+    var phone = window.matchMedia("(max-width: 720px)");
+    function setOpen(open, restoreFocus) {
+      header.dataset.open = open ? "true" : "false";
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      document.documentElement.classList.toggle("menu-open", open);
+      if (!open && restoreFocus) btn.focus();
+    }
+    btn.addEventListener("click", function () { setOpen(header.dataset.open !== "true"); });
+    scrim.addEventListener("click", function () { setOpen(false, true); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && header.dataset.open === "true") setOpen(false, true); });
+    header.querySelectorAll(".nav a").forEach(function (a) { a.addEventListener("click", function () { setOpen(false); }); });
+    phone.addEventListener("change", function () { setOpen(false); });
+  })();
   document.querySelectorAll("canvas[data-ascii]").forEach(function (c) {
     new AsciiField(c, { chaos: parseFloat(c.dataset.chaos || "0") });
   });

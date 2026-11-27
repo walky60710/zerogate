@@ -286,17 +286,26 @@ def run_scenarios(log_them=True):
 @app.route("/attack-lab", methods=["GET", "POST"])
 def attack_lab():
     results = run_scenarios(log_them=request.method == "POST") if request.method == "POST" else None
-    summary = None
-    if results:
-        attacks = [r for r in results if r["type"] == "attack"]
-        summary = {
-            "attacks": len(attacks),
-            "perimeter_blocked": sum(r["perimeter"] == "DENY" for r in attacks),
-            "zt_blocked": sum(r["zt"]["decision"] in ("DENY", "REVOKE") for r in attacks),
-            "legit": sum(r["type"] == "legit" for r in results),
-            "legit_ok": sum(r["type"] == "legit" and r["zt"]["decision"] == "ALLOW" for r in results),
-        }
+    summary = summarize(results) if results else None
     return render_template("attack.html", results=results, scenarios=SCENARIOS, summary=summary)
+
+
+def summarize(results):
+    attacks = [r for r in results if r["type"] == "attack"]
+    return {
+        "tests": len(results),
+        "attacks": len(attacks),
+        "perimeter_blocked": sum(r["perimeter"] == "DENY" for r in attacks),
+        "zt_blocked": sum(r["zt"]["decision"] in ("DENY", "REVOKE") for r in attacks),
+        "legit": sum(r["type"] == "legit" for r in results),
+        "legit_ok": sum(r["type"] == "legit" and r["zt"]["decision"] == "ALLOW" for r in results),
+    }
+
+
+# ------------------------------------------------------------------ explainer (public)
+@app.route("/explainer")
+def explainer():
+    return render_template("explainer.html", summary=summarize(run_scenarios(log_them=False)))
 
 
 store.init()

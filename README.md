@@ -8,6 +8,8 @@ scores **every request** on identity, device and context, then allows, asks for 
 or revokes the session. It follows the NIST SP 800-207 model: Policy Enforcement Point (`app.py`) and
 Policy Decision Point (`policy.py`).
 
+New to zero trust? Open `/explainer` first: a public page that explains the five parts and the results, no sign-in needed.
+
 ## Run it (Windows, Mac or Linux)
 
 You need Python 3.9 or newer.
@@ -67,7 +69,7 @@ resource's minimum (Records 70, Finance 85, Admin 90) allows → 70-89 asks for 
 
 | File | What it does |
 |---|---|
-| `app.py` | Gateway (PEP), login, MFA, step-up, simulator, dashboard, attack lab |
+| `app.py` | Gateway (PEP), login, MFA, step-up, simulator, dashboard, attack lab, explainer |
 | `policy.py` | Policy engine (PDP): trust score and decision rules |
 | `store.py` | SQLite storage for users, devices, failed logins, decision log |
 | `templates/` | Web pages |
