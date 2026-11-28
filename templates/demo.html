@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% block title %}Project demo{% endblock %}
+{% block page %}
+<main>
+  <section class="hero gate" aria-labelledby="demo-h1">
+    <canvas data-ascii aria-hidden="true"></canvas>
+    <div class="hero-copy">
+      <h1 class="display" id="demo-h1">Project demo</h1>
+      <p class="lede">The live demo is open to IILM students, faculty and examiners. Enter your name and the access code the project team gave you.</p>
+      <div class="tags gate-tags"><span class="tag">Demo data only</span><span class="tag">No real accounts</span><span class="tag">Access is logged</span></div>
+      <form method="post" action="/demo" class="gate-form" novalidate>
+        <input type="hidden" name="next" value="{{ nxt }}">
+        {% if error %}<p class="notice error" role="alert" id="gate-error">{{ error }}</p>{% endif %}
+        <div class="field">
+          <label class="label" for="name">Your name</label>
+          <input id="name" name="name" autocomplete="name" maxlength="40" value="{{ name }}" placeholder="e.g. Ananya Sharma" aria-describedby="name-hint{{ ' gate-error' if error }}" {{ 'autofocus' if not name }} required>
+          <p class="small hint" id="name-hint">Shown next to your actions in the security log.</p>
+        </div>
+        <div class="field">
+          <label class="label" for="code">Access code</label>
+          <input id="code" name="code" type="password" autocomplete="off" {{ 'autofocus' if name }} required>
+        </div>
+        <div class="actions">
+          <button class="btn" type="submit">Open the playground</button>
+          <a href="/explainer">Read the explainer instead</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section class="wrap inside" aria-labelledby="inside-h">
+    <h2 class="h2" id="inside-h">What's inside</h2>
+    <div class="cols-3">
+      <div class="col"><span class="meta">Step 1</span><b>Sign in as a demo user</b><p class="small">Three ready accounts with different roles. Codes come from the lab authenticator.</p></div>
+      <div class="col"><span class="meta">Step 2</span><b>Play the attacker</b><p class="small">Change the device, location or time, or launch an attack, and watch the score react.</p></div>
+      <div class="col"><span class="meta">Step 3</span><b>Read the evidence</b><p class="small">The security log explains every decision. The evaluation lists all 320 test requests from the paper.</p></div>
+    </div>
+  </section>
+
+  <footer class="ex-footer wrap">
+    <p class="small">ZeroGate is a major project at IILM University, Greater Noida. Guide: Dr. Ashok Kumar. Demo data only. Built on the NIST SP 800-207 zero trust model.</p>
+  </footer>
+</main>
+{% endblock %}

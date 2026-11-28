@@ -16,7 +16,7 @@
       <p class="lede">Old security trusts you once you're inside. Zero trust checks every request, every time. ZeroGate does it in five parts, and you can try to break it.</p>
       <p class="mono score-line">{{ parts|length }} parts // {{ summary.tests }} attack tests // {{ summary.zt_blocked }} of {{ summary.attacks }} attacks stopped</p>
       <div class="actions hero-actions">
-        <a class="btn" href="/login">Try the demo</a>
+        <a class="btn" href="/demo">Try the demo</a>
         <a href="#parts">See the five parts</a>
       </div>
     </div>
@@ -78,7 +78,7 @@
           ("[x]", "Revoke", "revoke", "Score below 50", "“Session revoked”. Sign in again."),
         ] %}
         <div class="answer">
-          <span class="status {{ cls }}">{{ glyph }} {{ label|upper }}</span>
+          <span class="status {{ cls }}">{{ glyph }} {{ label }}</span>
           <p class="answer-when">{{ when }}</p>
           <p class="small">{{ see }}</p>
         </div>
@@ -147,7 +147,7 @@
 
       <p class="body-2 closing">Now try to break in. Sign in as a demo user, then play the attacker in the context simulator.</p>
       <div class="actions">
-        <a class="btn" href="/login">Try the demo</a>
+        <a class="btn" href="/demo">Try the demo</a>
         <a class="btn secondary" href="/attack-lab">Open the attack lab</a>
       </div>
     </section>

@@ -1,0 +1,44 @@
+{% import "_ui.html" as ui %}
+{# Detail panel for one evaluation request. Rendered inline and fetched by the row click. #}
+{% set c = r.ctx %}
+{% set got_in = r.kind == 'attack' and r.decision == 'ALLOW' %}
+<div class="detail-meta tag-row">
+  <span class="meta">Request #{{ r.id }}</span>
+  <span class="tag {{ 'outline' if r.kind == 'attack' else '' }}">{{ r.label }}</span>
+  {% if got_in %}<span class="tag danger">Got through</span>{% endif %}
+</div>
+<h2 class="h2 detail-title">
+  {%- if r.kind == 'attack' -%}{{ 'An attack ZeroGate let through' if got_in else 'An attack ZeroGate stopped' if r.decision in ('DENY', 'REVOKE') else 'An attack sent to step-up' }}
+  {%- else -%}{{ 'A real user let straight in' if r.decision == 'ALLOW' else 'A real user asked for a code' if r.decision == 'STEP_UP' else 'A real user turned away' }}{%- endif -%}
+</h2>
+<p>{{ ui.status(r.decision) }}</p>
+
+<dl class="kv">
+  <div><dt>User</dt><dd>{{ r.user }}, {{ r.role }}</dd></div>
+  <div><dt>Page</dt><dd>{{ r.resource_name }} (needs {{ r.min }})</dd></div>
+  <div><dt>6-digit code</dt><dd>{{ 'Entered' if c.mfa_verified else 'Not entered' }}{{ ' (relayed live)' if r.cls == 'A5_phished_otp' else '' }}</dd></div>
+  <div><dt>Device</dt><dd>{{ 'Registered' if c.device_known else 'Not registered' }}{{ ', session cookie from another device' if c.session_device_mismatch else '' }}</dd></div>
+  <div><dt>Place</dt><dd>{{ c.location }}, {{ 'usual' if c.location in c.usual_locations else 'not usual' }}</dd></div>
+  <div><dt>Time</dt><dd class="num">{{ '%02d:00'|format(c.hour) }}</dd></div>
+  <div><dt>OS, disk</dt><dd>{{ 'Patched' if c.os_patched else 'Missing updates' }}, {{ 'encrypted' if c.disk_encrypted else 'not encrypted' }}</dd></div>
+  {% if c.failed_attempts %}<div><dt>Failed sign-ins</dt><dd class="num">{{ c.failed_attempts }}</dd></div>{% endif %}
+</dl>
+
+<div class="signals">
+  <div><span>Starting score</span><span class="d">100</span></div>
+  {% for s in r.signals %}<div><span>{{ s.reason }}</span><span class="d{{ ' neg' if s.delta < 0 }}">{{ '%+d'|format(s.delta) }}</span></div>{% endfor %}
+  <div class="total"><span>Trust score</span><span class="d">{{ r.score }}</span></div>
+</div>
+
+<p class="small detail-why">
+  {%- if r.decision == 'DENY' and r.role not in RESOURCES[r.resource].roles -%}
+    The role check comes first: a {{ r.role }} may not open {{ r.resource_name }}, whatever the score.
+  {%- elif got_in -%}
+    {{ r.score }} meets the bar of {{ r.min }} for {{ r.resource_name }}, so the request was allowed. A code relayed from the victim&rsquo;s own city looks like a new laptop and nothing more. Passkeys would stop this: the code would only work on the real site.
+  {%- else -%}{{ r.why }}.{%- endif -%}
+</p>
+
+<dl class="kv others">
+  <div><dt>Perimeter</dt><dd>{% if r.perimeter == 'ALLOW' and r.kind == 'attack' %}<span class="tag danger">Got in</span>{% else %}{{ ui.status(r.perimeter) }}{% endif %}</dd></div>
+  <div><dt>Login-only MFA</dt><dd>{% if r.login_mfa == 'ALLOW' and r.kind == 'attack' %}<span class="tag danger">Got in</span>{% else %}{{ ui.status(r.login_mfa) }}{% endif %}</dd></div>
+</dl>

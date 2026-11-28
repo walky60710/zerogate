@@ -14,7 +14,6 @@ from importlib import metadata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-os.environ.setdefault("ZG_TOTP_SEED", "eval-seed")
 
 import policy  # noqa: E402
 

@@ -29,7 +29,9 @@ The repo is ready for Vercel's zero-config Flask support (`app.py` at the root e
 
 1. Go to vercel.com/new and import this GitHub repo. Leave every build setting on its default.
 2. Under **Environment Variables**, add `SECRET_KEY` and `ZG_TOTP_SEED`, each a random string of at
-   least 32 characters. Make one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+   least 32 characters. Make one with `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`.
+   Also add `DEMO_ACCESS_CODE`, at least 8 characters: the code students and examiners type on the
+   **Project demo** page. Only the explainer is public; everything else sits behind that code.
    The app refuses to start on Vercel if either is missing or too short: there are no defaults in the
    code, because a default in a public repo would let anyone forge a session or compute the MFA codes.
    Changing `ZG_TOTP_SEED` later means everyone re-scans the MFA QR code.
@@ -37,6 +39,18 @@ The repo is ready for Vercel's zero-config Flask support (`app.py` at the root e
 
 On Vercel the database lives in `/tmp`, so registered devices and the decision log reset when the
 server goes cold. Users, passwords and MFA secrets are rebuilt identically each time, so logins keep working.
+The attack feed and the security log also live there, so if Vercel runs two copies of the server at once,
+two visitors can briefly see different feeds.
+
+## What is behind the demo code
+
+- **Playground**: where to start, the three demo accounts and a reset button.
+- **Attack lab**: launch one of six attacks (stolen password, session hijack, brute force, insider,
+  phished code, copied cookies), watch each check ZeroGate makes, and compare with perimeter security and
+  login-only MFA. Every run lands in a shared feed and the security log, with the name of whoever ran it.
+- **Evaluation**: all 320 requests from the paper (seed 42), filterable, with each request's signals and a
+  CSV download. It reruns the same code as `experiments/eval.py`, so the numbers match the paper.
+- **Security log**, **context simulator** and **lab authenticator**, as before.
 
 Running locally needs no set-up: the first run creates random values in `.zerogate-secrets.json`
 (git-ignored) and reuses them after that.

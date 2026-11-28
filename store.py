@@ -42,8 +42,15 @@ def init(reset=False):
         disk_encrypted INTEGER DEFAULT 1, location TEXT DEFAULT 'Greater Noida', hour INTEGER DEFAULT -1);
     CREATE TABLE IF NOT EXISTS failed(username TEXT, ts REAL);
     CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, username TEXT, device TEXT,
-        resource TEXT, score INTEGER, decision TEXT, why TEXT, signals TEXT, source TEXT);
+        resource TEXT, score INTEGER, decision TEXT, why TEXT, signals TEXT, source TEXT, actor TEXT);
+    CREATE TABLE IF NOT EXISTS demo_attempts(ip TEXT, ts REAL);
+    CREATE TABLE IF NOT EXISTS attack_runs(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, actor TEXT, kind TEXT,
+        params TEXT, score INTEGER, decision TEXT, perimeter TEXT, login_mfa TEXT);
     """)
+    try:  # databases created before the actor column existed
+        con.execute("ALTER TABLE log ADD COLUMN actor TEXT")
+    except sqlite3.OperationalError:
+        pass
     for u, pw, role, locs, disp in SEED_USERS:
         if not con.execute("SELECT 1 FROM users WHERE username=?", (u,)).fetchone():
             con.execute("INSERT INTO users VALUES(?,?,?,?,?,?,0)",
@@ -114,11 +121,11 @@ def clear_failed(username):
     con = db(); con.execute("DELETE FROM failed WHERE username=?", (username,)); con.commit(); con.close()
 
 
-def log(username, device, resource, result, source="live"):
+def log(username, device, resource, result, source="live", actor=None):
     con = db()
-    con.execute("INSERT INTO log(ts,username,device,resource,score,decision,why,signals,source) VALUES(?,?,?,?,?,?,?,?,?)",
+    con.execute("INSERT INTO log(ts,username,device,resource,score,decision,why,signals,source,actor) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (time.time(), username, device, resource, result.get("score"), result["decision"], result.get("why", ""),
-                 json.dumps(result.get("signals", [])), source))
+                 json.dumps(result.get("signals", [])), source, actor))
     con.commit(); con.close()
 
 
@@ -131,3 +138,41 @@ def logs(limit=200):
 
 def clear_logs():
     con = db(); con.execute("DELETE FROM log"); con.commit(); con.close()
+
+
+# ---------- demo access: failed access-code attempts per network address
+def add_demo_attempt(ip):
+    con = db(); con.execute("INSERT INTO demo_attempts VALUES(?,?)", (ip, time.time())); con.commit(); con.close()
+
+
+def recent_demo_attempts(ip, window=900):
+    con = db(); n = con.execute("SELECT COUNT(*) FROM demo_attempts WHERE ip=? AND ts>?", (ip, time.time() - window)).fetchone()[0]; con.close()
+    return n
+
+
+def clear_demo_attempts(ip):
+    con = db(); con.execute("DELETE FROM demo_attempts WHERE ip=?", (ip,)); con.commit(); con.close()
+
+
+# ---------- live attack lab: every run, for the feed and replays
+def add_attack_run(actor, kind, params, score, decision, perimeter, login_mfa):
+    con = db()
+    cur = con.execute("INSERT INTO attack_runs(ts,actor,kind,params,score,decision,perimeter,login_mfa) VALUES(?,?,?,?,?,?,?,?)",
+                      (time.time(), actor, kind, json.dumps(params), score, decision, perimeter, login_mfa))
+    con.commit(); rid = cur.lastrowid; con.close(); return rid
+
+
+def attack_runs(limit=20, after=0):
+    con = db()
+    rows = [dict(r) for r in con.execute("SELECT * FROM attack_runs WHERE id>? ORDER BY id DESC LIMIT ?", (after, limit))]
+    con.close()
+    for r in rows:
+        r["params"] = json.loads(r["params"])
+    return rows
+
+
+def get_attack_run(rid):
+    con = db(); r = con.execute("SELECT * FROM attack_runs WHERE id=?", (rid,)).fetchone(); con.close()
+    if not r:
+        return None
+    r = dict(r); r["params"] = json.loads(r["params"]); return r

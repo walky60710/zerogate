@@ -1,0 +1,13 @@
+{% import "_ui.html" as ui %}
+{% for r in feed %}
+<tr data-run="{{ r.id }}">
+  <td class="num">{{ r.time }}</td>
+  <td><b>{{ r.label }}</b>{% if r.actor %}<span class="sub">by {{ r.actor }}</span>{% endif %}</td>
+  <td>{{ r.params.victim }} &rarr; {{ r.page_name }}</td>
+  <td>{{ r.params.location }}, <span class="num">{{ '%02d:00'|format(r.params.hour) }}</span></td>
+  <td class="num">{{ r.score }}</td>
+  <td>{% if r.perimeter == 'ALLOW' %}<span class="tag danger">Got in</span>{% else %}{{ ui.status(r.perimeter) }}{% endif %}</td>
+  <td>{{ ui.status(r.decision) }}</td>
+  <td><form method="post" action="/attack-lab"><input type="hidden" name="action" value="replay"><input type="hidden" name="run" value="{{ r.id }}"><button class="linkbtn" type="submit">Replay</button></form></td>
+</tr>
+{% endfor %}

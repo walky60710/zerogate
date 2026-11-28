@@ -19,29 +19,39 @@
   </button>
   <nav class="nav" id="site-nav" aria-label="Main">
     <a style="--i:0" href="/explainer" {% if here.startswith('/explainer') %}aria-current="page"{% endif %}>Explainer</a>
-    <a style="--i:1" href="/portal" {% if here.startswith('/portal') or here.startswith('/r/') or here.startswith('/stepup') %}aria-current="page"{% endif %}>Portal</a>
-    <a style="--i:2" href="/dashboard" {% if here.startswith('/dashboard') %}aria-current="page"{% endif %}>Security log</a>
-    <a style="--i:3" href="/attack-lab" {% if here.startswith('/attack-lab') %}aria-current="page"{% endif %}>Attack lab</a>
-    <a style="--i:4" href="/simulator" {% if here.startswith('/simulator') %}aria-current="page"{% endif %}>Context simulator</a>
-    <a style="--i:5" href="/authenticator" {% if here.startswith('/authenticator') %}aria-current="page"{% endif %}>Lab authenticator</a>
-    {% if zg.user %}<a style="--i:6" href="/logout">Sign out</a>{% else %}<a style="--i:6" href="/login" {% if here.startswith('/login') %}aria-current="page"{% endif %}>Sign in</a>{% endif %}
+    {% if demo_name %}
+    <a style="--i:1" href="/playground" {% if here.startswith('/playground') %}aria-current="page"{% endif %}>Playground</a>
+    <a style="--i:2" href="/portal" {% if here.startswith('/portal') or here.startswith('/r/') or here.startswith('/stepup') or here.startswith('/login') or here.startswith('/mfa') %}aria-current="page"{% endif %}>Portal</a>
+    <a style="--i:3" href="/dashboard" {% if here.startswith('/dashboard') %}aria-current="page"{% endif %}>Security log</a>
+    <a style="--i:4" href="/attack-lab" {% if here.startswith('/attack-lab') %}aria-current="page"{% endif %}>Attack lab</a>
+    <a style="--i:5" href="/evaluation" {% if here.startswith('/evaluation') %}aria-current="page"{% endif %}>Evaluation</a>
+    <a style="--i:6" href="/simulator" {% if here.startswith('/simulator') %}aria-current="page"{% endif %}>Context simulator</a>
+    <a style="--i:7" href="/authenticator" {% if here.startswith('/authenticator') %}aria-current="page"{% endif %}>Lab authenticator</a>
+    <form method="post" action="/demo/leave" class="nav-form" style="--i:8"><button type="submit">Leave demo</button></form>
+    {% else %}
+    <a style="--i:1" href="/demo" {% if here.startswith('/demo') %}aria-current="page"{% endif %}>Project demo</a>
+    {% endif %}
   </nav>
 </header>
 <div class="scrim" aria-hidden="true"></div>
+{% if demo_name %}
 <div class="session" aria-label="What the gateway sees about this request">
   <span>Device<b>{{ zg.device }}</b>{% if zg.user %}<b class="{{ '' if zg.known else 'warn' }}">{{ 'registered' if zg.known else 'unregistered' }}</b>{% endif %}</span>
   <span>Location<b>{{ zg.posture.location }}</b></span>
   <span>Time<b>{{ 'live clock' if zg.posture.hour < 0 else '%02d:00'|format(zg.posture.hour) }}</b></span>
   <span>OS<b class="{{ '' if zg.posture.os_patched else 'warn' }}">{{ 'patched' if zg.posture.os_patched else 'not patched' }}</b></span>
   <span>Disk<b class="{{ '' if zg.posture.disk_encrypted else 'warn' }}">{{ 'encrypted' if zg.posture.disk_encrypted else 'not encrypted' }}</b></span>
-  {% if zg.user %}<span class="trust">Signed in as<b>{{ zg.user.username }}</b> Trust score<b>{{ zg.score }}</b></span>{% endif %}
+  {% if zg.user %}<span class="trust">Signed in as<b>{{ zg.user.username }}</b> Trust score<b>{{ zg.score }}</b> <a href="/logout">Sign out</a></span>
+  {% else %}<span class="trust">Demo user<b>none</b> <a href="/login">Sign in as alice, bob or charlie</a></span>{% endif %}
 </div>
+{% endif %}
 
 {% block page %}
 <main class="wrap">{% block body %}{% endblock %}</main>
 {% endblock %}
 
 <script src="{{ url_for('static', filename='ascii-field.js') }}"></script>
+<script src="{{ url_for('static', filename='spring.js') }}"></script>
 <script>
   (function () {
     var header = document.querySelector(".header"), btn = header.querySelector(".menu-btn"), scrim = document.querySelector(".scrim");
@@ -56,12 +66,13 @@
     btn.addEventListener("click", function () { setOpen(header.dataset.open !== "true"); });
     scrim.addEventListener("click", function () { setOpen(false, true); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && header.dataset.open === "true") setOpen(false, true); });
-    header.querySelectorAll(".nav a").forEach(function (a) { a.addEventListener("click", function () { setOpen(false); }); });
+    header.querySelectorAll(".nav a, .nav button").forEach(function (a) { a.addEventListener("click", function () { setOpen(false); }); });
     phone.addEventListener("change", function () { setOpen(false); });
   })();
   document.querySelectorAll("canvas[data-ascii]").forEach(function (c) {
     new AsciiField(c, { chaos: parseFloat(c.dataset.chaos || "0") });
   });
 </script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

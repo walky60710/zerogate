@@ -1,0 +1,146 @@
+{% extends "base.html" %}{% import "_ui.html" as ui %}{% block title %}Evaluation{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1 class="title">Evaluation</h1>
+    <p class="lede">Every request from the paper&rsquo;s test run: what ZeroGate saw, what it decided and why. The same seed gives the same results every time.</p>
+    <div class="tag-row run-meta">
+      <span class="tag">Seed {{ seed }}</span><span class="tag">{{ s.total }} requests</span><span class="tag">{{ classes|length }} request types</span><span class="tag">3 policies</span>
+      <span class="meta">Last run {{ run_at.strftime('%d %b %Y, %H:%M:%S') }}</span>
+    </div>
+  </div>
+  <div class="head-actions">
+    <a class="btn secondary" href="/evaluation.csv" download>Download CSV</a>
+    <form method="post" action="{{ request.full_path.rstrip('?') }}"><button class="btn" type="submit">Run again with seed {{ seed }}</button></form>
+  </div>
+</div>
+{% if rerun %}<p class="notice ok" role="status">Rerun complete at {{ run_at.strftime('%H:%M:%S') }}: same seed, same {{ s.total }} requests, same results.</p>{% endif %}
+
+<div class="kpis">
+  <div class="kpi"><div class="meta">Perimeter</div><div class="v bad">{{ s.perimeter_allowed }} of {{ s.attacks }}</div><div class="small">attacks allowed</div></div>
+  <div class="kpi"><div class="meta">Login-only MFA</div><div class="v bad">{{ s.login_mfa_allowed }} of {{ s.attacks }}</div><div class="small">attacks allowed</div></div>
+  <div class="kpi"><div class="meta">ZeroGate</div><div class="v">{{ s.zg_allowed }} of {{ s.attacks }}</div><div class="small">attacks allowed</div></div>
+  <div class="kpi"><div class="meta">Real users, ZeroGate</div><div class="v">{{ s.legit_allowed }} of {{ s.legit }}</div><div class="small">let straight in; {{ s.legit_stepup }} asked for a code, {{ s.legit_denied }} denied</div></div>
+</div>
+
+<section class="block" aria-labelledby="type-h">
+  <h2 class="h2" id="type-h">By request type</h2>
+  <p class="small intro">40 requests of each type. A red tag marks attacks a policy let through.</p>
+  <div class="table-wrap">
+    <table class="interactive">
+      <thead><tr><th scope="col">Request type</th><th scope="col">Kind</th><th scope="col">Perimeter</th><th scope="col">Login-only MFA</th><th scope="col">ZeroGate: allow / step-up / deny / revoke</th></tr></thead>
+      <tbody>
+      {% for t in s.by_type %}
+        <tr data-href="{{ url_for('evaluation', type=t.cls) }}#requests" tabindex="0">
+          <td><a class="row-link" href="{{ url_for('evaluation', type=t.cls) }}#requests"><b>{{ t.label }}</b></a></td>
+          <td><span class="tag {{ 'outline' if t.kind == 'attack' }}">{{ 'Attack' if t.kind == 'attack' else 'Real user' }}</span></td>
+          {% for v in (t.perimeter, t.login_mfa) %}
+          <td>{% if t.kind == 'attack' and v %}<span class="tag danger">{{ v }} got in</span>{% elif t.kind == 'attack' %}<span class="num muted">0 got in</span>{% else %}<span class="num">{{ v }} let in</span>{% endif %}</td>
+          {% endfor %}
+          <td class="num">{{ t.zg.ALLOW }} / {{ t.zg.STEP_UP }} / {{ t.zg.DENY }} / {{ t.zg.REVOKE }}{% if t.kind == 'attack' and t.zg.ALLOW %} <span class="tag danger">{{ t.zg.ALLOW }} got in</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="block" id="requests" aria-labelledby="req-h">
+  <h2 class="h2" id="req-h">Every request</h2>
+  <form class="filters" method="get" action="/evaluation#requests" data-autosubmit>
+    <div class="field">
+      <label class="label" for="f-type">Type</label>
+      <select id="f-type" name="type">
+        <option value="">All types</option>
+        {% for k, v in classes.items() %}<option value="{{ k }}" {{ 'selected' if f.type == k }}>{{ v[0] }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="label" for="f-dec">ZeroGate decision</label>
+      <select id="f-dec" name="decision">
+        <option value="">All decisions</option>
+        {% for d in decisions %}<option value="{{ d }}" {{ 'selected' if f.decision == d }}>{{ {'ALLOW':'Allow','STEP_UP':'Step-up','DENY':'Deny','REVOKE':'Revoke'}[d] }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field narrow">
+      <label class="label" for="f-q">Find a request</label>
+      <input id="f-q" name="q" inputmode="numeric" placeholder="#301" value="{{ ('#' ~ f.q) if f.q }}">
+    </div>
+    <button class="btn secondary" type="submit">Filter</button>
+    <span class="meta count" aria-live="polite">Showing {{ shown }} of {{ s.total }}</span>
+  </form>
+
+  <div class="split">
+    <div class="table-wrap">
+      <table class="interactive" id="req-table">
+        <thead><tr><th scope="col">#</th><th scope="col">Type</th><th scope="col">User &rarr; page</th><th scope="col">Device</th><th scope="col">Place, hour</th><th scope="col">Score</th><th scope="col">ZeroGate</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+          {% set href = url_for('evaluation', **dict(request.args, id=r.id)) %}
+          <tr data-id="{{ r.id }}" data-href="{{ href }}" tabindex="0" {% if selected and selected.id == r.id %}aria-selected="true"{% endif %}>
+            <td class="num"><a class="row-link" href="{{ href }}#detail">{{ r.id }}</a></td>
+            <td><span class="small">{{ r.label }}</span></td>
+            <td>{{ r.user }} &rarr; {{ r.resource_name }}</td>
+            <td class="muted">{{ 'Registered' if r.ctx.device_known else 'New device' }}</td>
+            <td>{{ r.ctx.location }}, <span class="num">{{ '%02d:00'|format(r.ctx.hour) }}</span></td>
+            <td class="num">{{ r.score }}</td>
+            <td>{{ ui.status(r.decision) }}{% if r.kind == 'attack' and r.decision == 'ALLOW' %} <span class="tag danger">Got in</span>{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr class="empty"><td colspan="7">No requests match these filters. <a href="/evaluation#requests">Clear the filters</a>.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if pages > 1 %}
+      <nav class="pager" aria-label="Pages">
+        <span class="meta">Page {{ page }} of {{ pages }}</span>
+        {% if page > 1 %}<a href="{{ url_for('evaluation', **dict(request.args, page=page - 1)) }}#requests">Previous</a>{% endif %}
+        {% if page < pages %}<a href="{{ url_for('evaluation', **dict(request.args, page=page + 1)) }}#requests">Next</a>{% endif %}
+      </nav>
+      {% endif %}
+    </div>
+
+    <aside class="aside detail" id="detail" aria-live="polite" aria-label="Request detail">
+      {% if selected %}{% set r = selected %}{% include "_eval_detail.html" %}
+      {% else %}
+        <p class="meta">Request detail</p>
+        <h2 class="h2 detail-title">Pick a request</h2>
+        <p class="small">Click any row to see what ZeroGate saw, each signal and its points, and what the other two policies did.</p>
+        <p class="small detail-why">Start with <a href="{{ url_for('evaluation', type='A5_phished_otp', id=301) }}#detail">request #301</a>: one of the 3 attacks that got through.</p>
+      {% endif %}
+    </aside>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  // Rows: pressed grey on pointer-down, select on click or Enter, swap the detail panel without reloading.
+  var detail = document.getElementById("detail");
+  function select(tr) {
+    var href = tr.getAttribute("data-href");
+    if (!tr.dataset.id) { window.location.href = href; return; }
+    document.querySelectorAll("#req-table tr[aria-selected]").forEach(function (x) { x.removeAttribute("aria-selected"); });
+    tr.setAttribute("aria-selected", "true");
+    fetch("/evaluation/request/" + tr.dataset.id, { headers: { "X-Requested-With": "fetch" } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) {
+        detail.innerHTML = html;
+        Spring.enter(detail, { y: 4, duration: 0.25, restart: true });
+        history.replaceState(null, "", href);
+        if (window.matchMedia("(max-width: 960px)").matches) detail.scrollIntoView({ block: "start", behavior: Spring.reduced() ? "auto" : "smooth" });
+      })
+      .catch(function () { window.location.href = href; });
+  }
+  document.querySelectorAll("table.interactive tbody tr[data-href]").forEach(function (tr) {
+    tr.addEventListener("pointerdown", function (e) { if (e.button === 0) tr.classList.add("is-pressing"); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) { tr.addEventListener(t, function () { tr.classList.remove("is-pressing"); }); });
+    tr.addEventListener("click", function (e) { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); select(tr); });
+    tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(tr); } });
+  });
+  // Filters apply on change; the button stays for keyboard and no-script use.
+  var f = document.querySelector("form[data-autosubmit]");
+  if (f) f.querySelectorAll("select").forEach(function (s) { s.addEventListener("change", function () { f.submit(); }); });
+})();
+</script>
+{% endblock %}

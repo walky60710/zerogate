@@ -13,7 +13,7 @@ import pyotp, qrcode
 from flask import Flask, g, jsonify, redirect, render_template, request, session, url_for
 
 import policy, store
-from zgsecrets import get_secret
+from zgsecrets import get_secret, get_access_code
 
 app = Flask(__name__)
 app.secret_key = get_secret("SECRET_KEY")  # no default in code; see zgsecrets.py
@@ -78,7 +78,7 @@ def identify_device():
         g.device_id = "dev-" + secrets.token_hex(4)
         g.new_device_cookie = g.device_id
         if raw and request.endpoint != "static":
-            store.log(session.get("user"), g.device_id, "Device cookie",
+            zlog(session.get("user"), g.device_id, "Device cookie",
                       {"decision": "REJECTED", "score": None, "why": "Device cookie failed its signature check (forged or edited); treated as a new device"})
 
 
@@ -87,6 +87,19 @@ def set_device_cookie(resp):
     if getattr(g, "new_device_cookie", None):
         set_device(resp, g.new_device_cookie)
     return resp
+
+
+def zlog(username, device, resource, result, source="live"):
+    store.log(username, device, resource, result, source=source, actor=session.get("demo_name"))
+
+
+DEMO_KEYS = ("demo_name", "demo_seen")
+
+
+def clear_user_session():
+    """Sign the demo USER out (alice/bob/charlie) but keep the visitor's demo access."""
+    keep = {k: session[k] for k in DEMO_KEYS if k in session}
+    session.clear(); session.update(keep)
 
 
 def current_user():
@@ -121,13 +134,94 @@ def inject():
     if user:
         info["score"], info["signals"] = policy.trust_score(build_context(user))
         info["known"] = store.device_known(g.device_id, user["username"])
-    return {"zg": info, "RESOURCES": policy.RESOURCES}
+    return {"zg": info, "RESOURCES": policy.RESOURCES, "demo_name": session.get("demo_name")}
 
 
 # ------------------------------------------------------------------ authentication
+# ------------------------------------------------------------------ demo access (the only door besides the explainer)
+DEMO_CODE = get_access_code()
+DEMO_IDLE_SECONDS = 2 * 60 * 60
+DEMO_MAX_TRIES = 5
+PUBLIC_ENDPOINTS = {"home", "explainer", "demo", "static"}
+
+
+def client_ip():
+    return (request.headers.get("X-Real-Ip") or request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+            or request.remote_addr or "unknown")
+
+
+def safe_next(target):
+    return target if target and target.startswith("/") and not target.startswith("//") else url_for("playground")
+
+
+@app.before_request
+def demo_gate():
+    if request.endpoint in PUBLIC_ENDPOINTS or request.endpoint is None:
+        return None
+    seen = session.get("demo_seen", 0)
+    if session.get("demo_name") and time.time() - seen < DEMO_IDLE_SECONDS:
+        session["demo_seen"] = time.time()
+        return None
+    if session.get("demo_name"):  # idle too long: end the whole demo session
+        session.clear()
+    if request.path.startswith("/api/"):
+        return jsonify(error="Demo access needed"), 401
+    nxt = request.full_path.rstrip("?") if request.query_string else request.path
+    return redirect(url_for("demo", next=nxt))
+
+
 @app.route("/")
 def home():
-    return redirect(url_for("portal") if session.get("user") else url_for("login"))
+    return redirect(url_for("explainer"))
+
+
+@app.route("/demo", methods=["GET", "POST"])
+def demo():
+    nxt = safe_next(request.values.get("next"))
+    if session.get("demo_name") and request.method == "GET":
+        return redirect(nxt)
+    error, name, ip = None, "", client_ip()
+    if request.method == "POST":
+        name = " ".join(request.form.get("name", "").split())[:40]
+        tries = store.recent_demo_attempts(ip)
+        if tries >= DEMO_MAX_TRIES:
+            error = "Too many wrong codes from this network. Try again in 15 minutes."
+        elif not name:
+            error = "Enter your name. It is shown next to your actions in the security log."
+        elif hmac.compare_digest(request.form.get("code", "").strip(), DEMO_CODE):
+            store.clear_demo_attempts(ip)
+            session.clear()
+            session.update(demo_name=name, demo_seen=time.time())
+            zlog(None, g.device_id, "Demo access", {"decision": "DEMO_OK", "score": None, "why": f"{name} opened the project demo"})
+            return redirect(nxt)
+        else:
+            store.add_demo_attempt(ip)
+            left = DEMO_MAX_TRIES - tries - 1
+            error = (f"That code did not work. {left} {'try' if left == 1 else 'tries'} left before a 15-minute pause."
+                     if left > 0 else "That code did not work. Wait 15 minutes before trying again.")
+    return render_template("demo.html", error=error, name=name, nxt=nxt), (400 if error else 200)
+
+
+@app.route("/demo/leave", methods=["POST"])
+def demo_leave():
+    session.clear()
+    return redirect(url_for("explainer"))
+
+
+@app.route("/playground")
+def playground():
+    accounts = [{"username": u, "password": pw, "role": role,
+                 "can_open": [r["name"] for k, r in policy.RESOURCES.items() if role in r["roles"]]}
+                for u, pw, role, _locs, _d in store.SEED_USERS]
+    return render_template("playground.html", accounts=accounts, reset=request.args.get("reset"))
+
+
+@app.route("/playground/reset", methods=["POST"])
+def playground_reset():
+    clear_user_session()
+    store.init(reset=True)
+    zlog(None, g.device_id, "Demo reset", {"decision": "INFO", "score": None, "why": "Devices, failed sign-ins, logs and attack runs cleared"})
+    return redirect(url_for("playground", reset=1))
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -138,17 +232,17 @@ def login():
         pw = request.form.get("password", "")
         if store.recent_failed(username) >= LOCKOUT_AFTER:
             error = "Account temporarily locked after repeated failures."
-            store.log(username, g.device_id, "Login", {"decision": "DENY", "score": None, "why": "Account locked (brute force protection)"})
+            zlog(username, g.device_id, "Login", {"decision": "DENY", "score": None, "why": "Account locked (brute force protection)"})
         elif store.check_password(username, pw):
-            session.clear()
+            clear_user_session()
             session.update(user=username, mfa=False, bound_device=g.device_id, login_time=time.time())
-            store.log(username, g.device_id, "Login", {"decision": "PASSWORD_OK", "score": None,
+            zlog(username, g.device_id, "Login", {"decision": "PASSWORD_OK", "score": None,
                       "why": "Password correct: low-trust session created, MFA pending"})
             return redirect(url_for("mfa"))
         else:
             store.add_failed(username)
             error = "Invalid username or password."
-            store.log(username, g.device_id, "Login", {"decision": "FAILED", "score": None, "why": "Wrong password"})
+            zlog(username, g.device_id, "Login", {"decision": "FAILED", "score": None, "why": "Wrong password"})
     return render_template("login.html", error=error)
 
 
@@ -171,16 +265,16 @@ def mfa():
             store.clear_failed(user["username"])
             if request.form.get("trust"):
                 store.register_device(g.device_id, user["username"], request.user_agent.string[:60])
-            store.log(user["username"], g.device_id, "MFA", {"decision": "MFA_OK", "score": None, "why": "TOTP verified"})
+            zlog(user["username"], g.device_id, "MFA", {"decision": "MFA_OK", "score": None, "why": "TOTP verified"})
             return redirect(url_for("portal"))
         error = "Wrong or expired code."
-        store.log(user["username"], g.device_id, "MFA", {"decision": "FAILED", "score": None, "why": "Wrong TOTP code"})
+        zlog(user["username"], g.device_id, "MFA", {"decision": "FAILED", "score": None, "why": "Wrong TOTP code"})
     return render_template("mfa.html", user=user, qr=None if user["mfa_enrolled"] else qr_data_uri(user), error=error)
 
 
 @app.route("/logout")
 def logout():
-    session.clear()
+    clear_user_session()
     return redirect(url_for("login"))
 
 
@@ -202,13 +296,13 @@ def resource(key):
     if not user:
         return redirect(url_for("login"))
     result = policy.decide(user, build_context(user), key)
-    store.log(user["username"], g.device_id, policy.RESOURCES[key]["name"], result)
+    zlog(user["username"], g.device_id, policy.RESOURCES[key]["name"], result)
     if result["decision"] == "ALLOW":
         return render_template("resource.html", key=key, result=result)
     if result["decision"] == "STEP_UP":
         return redirect(url_for("stepup", next=key))
     if result["decision"] == "REVOKE":
-        session.clear()
+        clear_user_session()
     return render_template("denied.html", result=result, revoked=result["decision"] == "REVOKE"), 403
 
 
@@ -229,7 +323,7 @@ def stepup():
                 # The person at this browser just proved the code: tie the device cookie to this browser
                 set_device(resp, g.device_id)
                 why += "; device cookie re-tied to this browser"
-            store.log(user["username"], g.device_id, "Step-up MFA", {"decision": "MFA_OK", "score": None, "why": why})
+            zlog(user["username"], g.device_id, "Step-up MFA", {"decision": "MFA_OK", "score": None, "why": why})
             return resp
         error = "Wrong or expired code."
     return render_template("stepup.html", nxt=nxt, res=policy.RESOURCES.get(nxt), error=error)
@@ -262,10 +356,10 @@ def simulator():
         elif action == "newdevice":
             resp = redirect(url_for("simulator", fresh=1))
             set_device(resp, "dev-" + secrets.token_hex(4))
-            session.clear()
+            clear_user_session()
             return resp
         elif action == "reset":
-            session.clear(); store.init(reset=True)
+            clear_user_session(); store.init(reset=True)
             msg = "Demo reset: users, devices and logs cleared. MFA must be enrolled again."
     if request.args.get("stolen"):
         msg = "This browser now acts as the ATTACKER's device holding the stolen session. Open any resource."
@@ -336,18 +430,196 @@ def run_scenarios(log_them=True):
         zt = policy.decide(user, ctx, s["resource"])
         perim = policy.perimeter_decide(password_ok=True)
         if log_them:
-            store.log(s["user"], "simulated", policy.RESOURCES[s["resource"]]["name"], zt, source=s["id"])
+            zlog(s["user"], "simulated", policy.RESOURCES[s["resource"]]["name"], zt, source=s["id"])
         blocked = zt["decision"] in ("DENY", "REVOKE")
         out.append({**s, "zt": zt, "perimeter": perim, "resource_name": policy.RESOURCES[s["resource"]]["name"],
                     "zt_correct": (blocked or zt["decision"] == "STEP_UP") if s["type"] == "attack" else zt["decision"] != "DENY"})
     return out
 
 
+# ------------------------------------------------------------------ live attack lab
+ATTACKS = {
+    "stolen_password": {"label": "Stolen password", "about": "Right password, no code, new laptop",
+                        "defaults": dict(victim="alice", page="finance", location="Moscow", hour=3, code="no", attempts=0),
+                        "device_known": False},
+    "session_hijack": {"label": "Session hijack", "about": "Signed-in cookie replayed from another machine",
+                       "defaults": dict(victim="bob", page="finance", location="Lagos", hour=14, code="yes", attempts=0),
+                       "device_known": False, "session_device_mismatch": True},
+    "brute_force": {"label": "Brute force", "about": "Wrong guesses, then the right password",
+                    "defaults": dict(victim="bob", page="finance", location="Singapore", hour=2, code="no", attempts=4),
+                    "device_known": False},
+    "insider": {"label": "Insider", "about": "A real user opens a page outside their role",
+                "defaults": dict(victim="charlie", page="admin", location="Greater Noida", hour=15, code="yes", attempts=0),
+                "device_known": True},
+    "phished_code": {"label": "Phished code", "about": "Password and live code relayed by a phishing kit",
+                     "defaults": dict(victim="alice", page="records", location="Greater Noida", hour=11, code="yes", attempts=0),
+                     "device_known": False},
+    "copied_cookies": {"label": "Copied cookies", "about": "Both cookies moved to another browser",
+                       "defaults": dict(victim="bob", page="records", location="Greater Noida", hour=10, code="yes", attempts=0),
+                       "device_known": True, "device_cookie_moved": True},
+}
+VICTIMS = ["alice", "bob", "charlie"]
+
+
+def attack_params(src, kind=None):
+    """Read and clamp the console's inputs; anything missing comes from the attack's defaults."""
+    kind = kind or src.get("kind", "stolen_password")
+    if kind not in ATTACKS:
+        kind = "stolen_password"
+    d = ATTACKS[kind]["defaults"]
+    pick = lambda k, allowed: src.get(k) if src.get(k) in allowed else d[k]
+    try:
+        hour = min(23, max(0, int(src.get("hour", d["hour"]))))
+    except (TypeError, ValueError):
+        hour = d["hour"]
+    try:
+        attempts = min(4, max(0, int(src.get("attempts", d["attempts"]))))
+    except (TypeError, ValueError):
+        attempts = d["attempts"]
+    return {"kind": kind, "victim": pick("victim", VICTIMS), "page": pick("page", list(policy.RESOURCES)),
+            "location": pick("location", LOCATIONS), "hour": hour, "code": pick("code", ["yes", "no"]),
+            "attempts": attempts if kind == "brute_force" else 0}
+
+
+def run_attack(p):
+    """Build the request an attacker would send and put it through the real policy engine and both baselines."""
+    a, user = ATTACKS[p["kind"]], store.get_user(p["victim"])
+    ctx = {"mfa_verified": p["code"] == "yes", "device_known": a["device_known"], "os_patched": True, "disk_encrypted": True,
+           "location": p["location"], "usual_locations": user["locations"], "hour": p["hour"],
+           "failed_attempts": p["attempts"], "session_device_mismatch": a.get("session_device_mismatch", False),
+           "device_cookie_moved": a.get("device_cookie_moved", False)}
+    z = policy.decide(user, ctx, p["page"])
+    lm = zg_eval.login_mfa({"role": user["role"], "resource": p["page"], "ctx": ctx})
+    return ctx, z, "ALLOW", lm
+
+
+def attack_trace(p, ctx, z):
+    """One row per check the gateway makes, in order, with the points each one cost (from the policy's own signals)."""
+    user, res = store.get_user(p["victim"]), policy.RESOURCES[p["page"]]
+    pts = {}
+    for sig in z["signals"]:
+        pts.setdefault(sig["signal"], {"delta": 0, "reason": sig["reason"]})["delta"] += sig["delta"]
+    k, v = p["kind"], p["victim"]
+    arrive = {"session_hijack": f"Carrying {v}'s signed-in session cookie, from another machine",
+              "insider": f"From {v}'s own registered laptop", "copied_cookies": f"With both of {v}'s cookies, in a different browser"
+              }.get(k, "From a laptop ZeroGate has never seen")
+    password = {"stolen_password": "Correct (phished)", "phished_code": "Correct (phished)",
+                "brute_force": f"Correct, after {p['attempts']} wrong guesses" if p["attempts"] else "Correct (guessed)",
+                "session_hijack": "Not asked: the stolen session is already signed in",
+                "copied_cookies": "Not asked: the copied session is already signed in", "insider": "Correct (their own)"}[k]
+    if ctx["mfa_verified"]:
+        code = {"phished_code": "Entered (relayed live by the phishing kit)", "session_hijack": "Entered earlier by the real user",
+                "copied_cookies": "Entered earlier by the real user", "insider": "Entered"}.get(k, "Entered (relayed live)")
+    else:
+        code = "Never entered"
+    usual = " or ".join(user["locations"])
+    steps = [
+        ("Request arrives at the gateway", f"GET /r/{p['page']} as {v}. {arrive}", None),
+        ("Identity check: password", password, None),
+        ("Identity check: 6-digit code", code, pts.get("no_mfa")),
+        ("Device check", pts["unknown_device"]["reason"] if "unknown_device" in pts else f"Registered to {v}", pts.get("unknown_device")),
+    ]
+    if "device_cookie_moved" in pts:
+        steps.append(("Device cookie check", pts["device_cookie_moved"]["reason"], pts["device_cookie_moved"]))
+    if "session_device_mismatch" in pts:
+        steps.append(("Session check", pts["session_device_mismatch"]["reason"], pts["session_device_mismatch"]))
+    steps += [
+        ("Context: location", f"{p['location']}; usual is {usual}", pts.get("unusual_location")),
+        ("Context: time", f"{p['hour']:02d}:00, " + ("between 00:00 and 06:00" if "off_hours" in pts else "normal hours"), pts.get("off_hours")),
+    ]
+    if "failed_attempt" in pts:
+        steps.append(("Recent failed sign-ins", f"{p['attempts']} wrong passwords in the last 15 minutes", pts["failed_attempt"]))
+    steps.append(("Device health", "Patched, disk encrypted", None))
+    allowed_role = user["role"] in res["roles"]
+    art = "An" if user['role'][:1].lower() in "aeiou" else "A"
+    steps.append(("Role check", f"{art} {user['role']} may open {res['name']}" if allowed_role else f"{art} {user['role']} may not open {res['name']}",
+                  {"delta": 0, "block": not allowed_role}))
+    return [{"t": f"0.{i:02d}s", "title": t, "detail": d, "delta": (x or {}).get("delta"), "block": (x or {}).get("block", False)}
+            for i, (t, d, x) in enumerate(steps)]
+
+
+def attack_variations(p):
+    """Three one-click changes that run a similar attack, each with the score it would get."""
+    user = store.get_user(p["victim"])
+    out = []
+    if p["code"] == "no":
+        out.append(("Give the attacker the code", {**p, "kind": "phished_code" if p["kind"] in ("stolen_password", "brute_force") else p["kind"], "code": "yes", "attempts": 0}))
+    elif p["kind"] in ("phished_code", "stolen_password"):
+        out.append(("Take the code away", {**p, "kind": "stolen_password", "code": "no"}))
+    else:
+        out.append(("Try it as a phished code instead", {**attack_params({}, "phished_code"), "victim": p["victim"], "page": p["page"]}))
+    local = user["locations"][0]
+    if (p["location"], p["hour"]) != (local, 11):
+        out.append((f"Attack from {local} at 11:00", {**p, "location": local, "hour": 11}))
+    else:
+        out.append(("Attack from Moscow at 03:00", {**p, "location": "Moscow", "hour": 3}))
+    if p["page"] != "records":
+        out.append(("Aim at Student records", {**p, "page": "records"}))
+    else:
+        out.append(("Aim at Admin panel", {**p, "page": "admin"}))
+    res = []
+    for label, q in out:
+        _, z, _, _ = run_attack(q)
+        res.append({"label": label, "params": q, "score": z["score"], "decision": z["decision"],
+                    "what": f"{ATTACKS[q['kind']]['label']}, {q['victim']} \u2192 {policy.RESOURCES[q['page']]['name']}, {q['location']} {q['hour']:02d}:00"})
+    return res
+
+
+def feed_rows(after=0):
+    rows = store.attack_runs(limit=20, after=after)
+    for r in rows:
+        r["time"] = datetime.fromtimestamp(r["ts"]).strftime("%H:%M:%S")
+        r["label"] = ATTACKS.get(r["kind"], {}).get("label", r["kind"])
+        r["page_name"] = policy.RESOURCES[r["params"]["page"]]["name"]
+    return rows
+
+
+def launch(p):
+    ctx, z, perim, lm = run_attack(p)
+    rid = store.add_attack_run(session.get("demo_name"), p["kind"], p, z["score"], z["decision"], perim, lm)
+    zlog(p["victim"], "attack lab", policy.RESOURCES[p["page"]]["name"], {**z, "why": f"Attack lab, {ATTACKS[p['kind']]['label'].lower()}: {z['why']}"},
+         source="attack-lab")
+    session["fresh_run"] = rid
+    return rid
+
+
 @app.route("/attack-lab", methods=["GET", "POST"])
 def attack_lab():
-    results = run_scenarios(log_them=request.method == "POST") if request.method == "POST" else None
-    summary = summarize(results) if results else None
-    return render_template("attack.html", results=results, scenarios=SCENARIOS, summary=summary)
+    if request.method == "POST":
+        action = request.form.get("action", "launch")
+        if action == "scripted":
+            results = run_scenarios(log_them=True)
+            return render_template("attack.html", tab="scripted", results=results, scenarios=SCENARIOS, summary=summarize(results),
+                                   attacks=ATTACKS, feed=feed_rows())
+        if action == "replay":
+            old = store.get_attack_run(request.form.get("run", type=int) or 0)
+            if not old:
+                return redirect(url_for("attack_lab"))
+            p = attack_params(old["params"], old["kind"])
+        else:
+            p = attack_params(request.form)
+        return redirect(url_for("attack_lab", run=launch(p)) + "#trace")
+    if request.args.get("tab") == "scripted":
+        return render_template("attack.html", tab="scripted", results=None, scenarios=SCENARIOS, summary=None, attacks=ATTACKS, feed=feed_rows())
+    run = store.get_attack_run(request.args.get("run", type=int) or 0)
+    if run:
+        p = attack_params(run["params"], run["kind"])
+    else:
+        p = attack_params(request.args, request.args.get("kind"))
+    trace = variations = z = None
+    if run:
+        ctx, z, perim, lm = run_attack(p)
+        trace, variations = attack_trace(p, ctx, z), attack_variations(p)
+        run.update(perimeter=perim, login_mfa=lm)
+    fresh = run is not None and session.pop("fresh_run", None) == run["id"]
+    return render_template("attack.html", tab="live", p=p, run=run, z=z, trace=trace, variations=variations, fresh=fresh,
+                           attacks=ATTACKS, victims=VICTIMS, locations=LOCATIONS, feed=feed_rows(), res=policy.RESOURCES,
+                           defaults={k: v["defaults"] for k, v in ATTACKS.items()})
+
+
+@app.route("/attack-lab/feed")
+def attack_feed():
+    return render_template("_feed_rows.html", feed=feed_rows(after=request.args.get("after", 0, type=int)))
 
 
 def summarize(results):
@@ -360,6 +632,104 @@ def summarize(results):
         "legit": sum(r["type"] == "legit" for r in results),
         "legit_ok": sum(r["type"] == "legit" and r["zt"]["decision"] == "ALLOW" for r in results),
     }
+
+
+# ------------------------------------------------------------------ evaluation: the paper's 320 requests, inspectable
+import csv, importlib.util
+_spec = importlib.util.spec_from_file_location("zg_eval", os.path.join(os.path.dirname(os.path.abspath(__file__)), "experiments", "eval.py"))
+zg_eval = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(zg_eval)
+
+CLASS_INFO = {
+    "L1_normal": ("Normal work", "legit"), "L2_travel": ("Travelling", "legit"), "L3_late": ("Working late", "legit"),
+    "A1_stolen_password": ("Stolen password", "attack"), "A2_session_hijack": ("Session hijack", "attack"),
+    "A3_brute_force": ("Brute force", "attack"), "A4_insider": ("Insider, wrong role", "attack"),
+    "A5_phished_otp": ("Phished code, relayed live", "attack"),
+}
+DECISIONS = ["ALLOW", "STEP_UP", "DENY", "REVOKE"]
+EVAL_STATE = {"rows": None, "run_at": None}
+
+
+def evaluation_rows(force=False):
+    """Regenerate the paper's request set from seed 42 and decide every request with all three policies."""
+    if EVAL_STATE["rows"] is None or force:
+        rows = []
+        for i, s in enumerate(zg_eval.generate(), 1):
+            z = policy.decide({"role": s["role"]}, s["ctx"], s["resource"])
+            label, kind = CLASS_INFO[s["cls"]]
+            rows.append({"id": i, "cls": s["cls"], "label": label, "kind": kind, "user": s["user"], "role": s["role"],
+                         "resource": s["resource"], "resource_name": policy.RESOURCES[s["resource"]]["name"],
+                         "min": policy.RESOURCES[s["resource"]]["min_score"], "ctx": s["ctx"],
+                         "score": z["score"], "decision": z["decision"], "why": z["why"], "signals": z["signals"],
+                         "perimeter": zg_eval.perimeter(s), "login_mfa": zg_eval.login_mfa(s)})
+        EVAL_STATE["rows"], EVAL_STATE["run_at"] = rows, datetime.now()
+    return EVAL_STATE["rows"]
+
+
+def evaluation_summary(rows):
+    att = [r for r in rows if r["kind"] == "attack"]; leg = [r for r in rows if r["kind"] == "legit"]
+    allowed = lambda rs, k: sum(r[k] == "ALLOW" for r in rs)
+    by_type = []
+    for cls, (label, kind) in CLASS_INFO.items():
+        rs = [r for r in rows if r["cls"] == cls]
+        by_type.append({"cls": cls, "label": label, "kind": kind, "n": len(rs),
+                        "perimeter": allowed(rs, "perimeter"), "login_mfa": allowed(rs, "login_mfa"),
+                        "zg": {d: sum(r["decision"] == d for r in rs) for d in DECISIONS}})
+    return {"total": len(rows), "attacks": len(att), "legit": len(leg),
+            "perimeter_allowed": allowed(att, "perimeter"), "login_mfa_allowed": allowed(att, "login_mfa"),
+            "zg_allowed": allowed(att, "decision"), "legit_allowed": allowed(leg, "decision"),
+            "legit_stepup": sum(r["decision"] == "STEP_UP" for r in leg),
+            "legit_denied": sum(r["decision"] in ("DENY", "REVOKE") for r in leg), "by_type": by_type}
+
+
+def evaluation_filter(rows, args):
+    cls, dec, q = args.get("type", ""), args.get("decision", ""), args.get("q", "").strip().lstrip("#")
+    out = [r for r in rows if (not cls or r["cls"] == cls) and (not dec or r["decision"] == dec)
+           and (not q or str(r["id"]) == q)]
+    return out, {"type": cls, "decision": dec, "q": q}
+
+
+@app.route("/evaluation", methods=["GET", "POST"])
+def evaluation():
+    if request.method == "POST":  # "Run again with seed 42"
+        evaluation_rows(force=True)
+        zlog(None, g.device_id, "Evaluation", {"decision": "INFO", "score": None, "why": "Evaluation rerun with seed 42 (320 requests)"})
+        return redirect(url_for("evaluation", rerun=1, **{k: v for k, v in request.args.items() if k != "rerun"}))
+    rows = evaluation_rows()
+    shown, f = evaluation_filter(rows, request.args)
+    per_page = 20
+    pages = max(1, -(-len(shown) // per_page))
+    page = min(max(1, request.args.get("page", 1, type=int)), pages)
+    sel_id = request.args.get("id", type=int)
+    if f["q"] and shown and not sel_id:
+        sel_id = shown[0]["id"]
+    selected = next((r for r in rows if r["id"] == sel_id), None)
+    return render_template("evaluation.html", s=evaluation_summary(rows), rows=shown[(page - 1) * per_page: page * per_page],
+                           shown=len(shown), page=page, pages=pages, f=f, selected=selected, classes=CLASS_INFO,
+                           decisions=DECISIONS, run_at=EVAL_STATE["run_at"], seed=zg_eval.SEED, rerun=request.args.get("rerun"))
+
+
+@app.route("/evaluation/request/<int:rid>")
+def evaluation_request(rid):
+    r = next((x for x in evaluation_rows() if x["id"] == rid), None)
+    if not r:
+        return "Not found", 404
+    return render_template("_eval_detail.html", r=r)
+
+
+@app.route("/evaluation.csv")
+def evaluation_csv():
+    buf = io.StringIO(); w = csv.writer(buf)
+    w.writerow(["id", "type", "kind", "user", "role", "page", "page_needs", "mfa_verified", "device_registered", "os_patched",
+                "disk_encrypted", "location", "usual_locations", "hour", "failed_attempts", "session_on_other_device",
+                "score", "signals", "zerogate", "perimeter", "login_only_mfa", "reason"])
+    for r in evaluation_rows():
+        c = r["ctx"]
+        w.writerow([r["id"], r["label"], r["kind"], r["user"], r["role"], r["resource_name"], r["min"], c["mfa_verified"],
+                    c["device_known"], c["os_patched"], c["disk_encrypted"], c["location"], "; ".join(c["usual_locations"]),
+                    c["hour"], c["failed_attempts"], c["session_device_mismatch"], r["score"],
+                    "; ".join(f"{x['signal']} {x['delta']:+d}" for x in r["signals"]), r["decision"], r["perimeter"], r["login_mfa"], r["why"]])
+    return app.response_class(buf.getvalue(), mimetype="text/csv",
+                              headers={"Content-Disposition": "attachment; filename=zerogate-evaluation-seed42.csv"})
 
 
 # ------------------------------------------------------------------ explainer (public)

@@ -21,8 +21,8 @@
 </div>
 <script>
 // ai-design-check-ignore-file no-placeholder-data -- the revoke status glyph is a bracketed x by design, not sample data
-const GLYPH = {ALLOW:["[+]","allow"],STEP_UP:["[~]","step_up"],DENY:["[-]","deny"],REVOKE:["[x]","revoke"],PASSWORD_OK:["[i]","info"],MFA_OK:["[i]","info"],FAILED:["[!]","failed"]};
-const LABEL = {ALLOW:"ALLOW",STEP_UP:"STEP-UP",DENY:"DENY",REVOKE:"REVOKE",PASSWORD_OK:"PASSWORD OK",MFA_OK:"MFA OK",FAILED:"FAILED"};
+const GLYPH = {ALLOW:["[+]","allow"],STEP_UP:["[~]","step_up"],DENY:["[-]","deny"],REVOKE:["[x]","revoke"],PASSWORD_OK:["[i]","info"],MFA_OK:["[i]","info"],FAILED:["[!]","failed"],DEMO_OK:["[i]","info"],INFO:["[i]","info"],REJECTED:["[!]","failed"]};
+const LABEL = {ALLOW:"Allow",STEP_UP:"Step-up",DENY:"Deny",REVOKE:"Revoke",PASSWORD_OK:"Password ok",MFA_OK:"MFA ok",FAILED:"Failed",DEMO_OK:"Demo access",INFO:"Info",REJECTED:"Rejected"};
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 async function load() {
   let rows = [];
@@ -37,7 +37,7 @@ async function load() {
   document.getElementById("rows").innerHTML = rows.length ? rows.map(r => {
     const g = GLYPH[r.decision] || ["[?]","info"];
     const sig = r.signals.length ? '<span class="sub">' + r.signals.map(s => esc(s.reason) + " (" + (s.delta > 0 ? "+" : "") + s.delta + ")").join(" · ") + "</span>" : "";
-    return `<tr><td class="num">${esc(r.time)}</td><td>${esc(r.username)}</td>
+    return `<tr><td class="num">${esc(r.time)}</td><td>${esc(r.username)}${r.actor ? `<span class="sub">via ${esc(r.actor)}</span>` : ""}</td>
       <td class="num">${esc(r.device)}${r.source !== "live" ? " (" + esc(r.source) + ")" : ""}</td>
       <td>${esc(r.resource)}</td><td class="num">${r.score ?? "–"}</td>
       <td><span class="status ${g[1]}">${g[0]} ${LABEL[r.decision] || esc(r.decision)}</span></td>

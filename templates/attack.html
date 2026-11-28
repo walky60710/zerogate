@@ -3,9 +3,134 @@
 <div class="head">
   <div>
     <h1 class="title">Attack lab</h1>
-    <p class="lede">Seven scenarios run through the old perimeter model and through ZeroGate's policy engine. Every attacker has a valid password.</p>
+    <p class="lede">Pick an attack, aim it and watch every check ZeroGate makes. The same request also goes through perimeter security and login-only MFA, so you can compare.</p>
   </div>
-  <form method="post"><button class="btn" type="submit">Run all scenarios</button></form>
+</div>
+<nav class="subtabs" aria-label="Attack lab views">
+  <a href="/attack-lab" {% if tab == 'live' %}aria-current="page"{% endif %}>Run an attack</a>
+  <a href="/attack-lab?tab=scripted" {% if tab == 'scripted' %}aria-current="page"{% endif %}>The 7 scripted attacks</a>
+</nav>
+
+{% if tab == 'live' %}
+<div class="range">
+  <!-- 1. attacker console -->
+  <form class="console" method="post" action="/attack-lab" id="console">
+    <input type="hidden" name="action" value="launch">
+    <p class="meta">Attacker</p>
+    <fieldset class="attack-types">
+      <legend class="h3">Choose an attack</legend>
+      {% for key, a in attacks.items() %}
+      <label class="attack-type">
+        <input type="radio" name="kind" value="{{ key }}" {{ 'checked' if p.kind == key }}>
+        <span><b>{{ a.label }}</b><span class="small">{{ a.about }}</span></span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <p class="h3 aim-h">Aim it</p>
+    <div class="field">
+      <label class="label" for="a-victim">Victim</label>
+      <select id="a-victim" name="victim">{% for v in victims %}<option value="{{ v }}" {{ 'selected' if p.victim == v }}>{{ v }}</option>{% endfor %}</select>
+    </div>
+    <div class="field">
+      <label class="label" for="a-page">Page</label>
+      <select id="a-page" name="page">{% for k, r in res.items() %}<option value="{{ k }}" {{ 'selected' if p.page == k }}>{{ r.name }} (needs {{ r.min_score }})</option>{% endfor %}</select>
+    </div>
+    <div class="field">
+      <label class="label" for="a-loc">Attacker&rsquo;s location</label>
+      <select id="a-loc" name="location">{% for l in locations %}<option {{ 'selected' if p.location == l }}>{{ l }}</option>{% endfor %}</select>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label class="label" for="a-hour">Time</label>
+        <select id="a-hour" name="hour">{% for h in range(24) %}<option value="{{ h }}" {{ 'selected' if p.hour == h }}>{{ '%02d:00'|format(h) }}</option>{% endfor %}</select>
+      </div>
+      <div class="field">
+        <label class="label" for="a-code">Has the 6-digit code</label>
+        <select id="a-code" name="code"><option value="no" {{ 'selected' if p.code == 'no' }}>No</option><option value="yes" {{ 'selected' if p.code == 'yes' }}>Yes</option></select>
+      </div>
+    </div>
+    <div class="field" id="attempts-field" {% if p.kind != 'brute_force' %}hidden{% endif %}>
+      <label class="label" for="a-att">Wrong guesses first</label>
+      <select id="a-att" name="attempts">{% for n in range(1, 5) %}<option value="{{ n }}" {{ 'selected' if p.attempts == n }}>{{ n }}</option>{% endfor %}</select>
+      <p class="small hint">The account locks at 5, so the lab stops at 4.</p>
+    </div>
+    <button class="btn block-btn" type="submit">Launch attack</button>
+    <p class="small hint">Runs the real policy engine on a simulated request. Real demo sessions are not touched; the result is written to the security log.</p>
+  </form>
+
+  <!-- 2. trace -->
+  <section class="trace" id="trace" aria-labelledby="trace-h" {% if fresh %}data-fresh="1"{% endif %} data-score="{{ z.score if z else '' }}">
+    <p class="meta">ZeroGate, step by step</p>
+    {% if run %}
+    <h2 class="h2" id="trace-h">{{ attacks[p.kind].label }}: {{ p.victim }} &rarr; {{ res[p.page].name }}</h2>
+    <ol class="steps-trace">
+      {% for st in trace %}
+      <li class="step">
+        <span class="mono t">{{ st.t }}</span>
+        <div><b>{{ st.title }}</b><span class="small">{{ st.detail }}</span></div>
+        <span class="mono d{{ ' neg' if st.delta and st.delta < 0 }}{{ ' neg' if st.block }}">{{ 'Blocked' if st.block else ('%+d'|format(st.delta) if st.delta else '0') }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="score-block">
+      <div class="score-row"><span class="score-n{{ ' low' if z.score < 50 }}" id="score-n">{{ z.score }}</span><span class="small">/ 100 trust score</span></div>
+      <div class="bar" role="img" aria-label="Trust score {{ z.score }} of 100. Revoke below 50, step-up from 70, this page needs {{ res[p.page].min_score }}.">
+        <i class="bar-fill{{ ' low' if z.score < 50 }}" style="transform: scaleX({{ z.score / 100 }})"></i>
+        <b style="left:50%"></b><b style="left:70%"></b><b style="left:{{ res[p.page].min_score }}%"></b>
+      </div>
+      <p class="meta">Lines at 50 (revoke), 70 (step-up) and {{ res[p.page].min_score }} (this page&rsquo;s bar)</p>
+      <div class="decision">{{ ui.status(z.decision) }}<p class="small">{{ z.why }}.{% if z.decision == 'REVOKE' %} The whole session is ended and written to the security log.{% endif %}</p></div>
+    </div>
+    {% else %}
+    <h2 class="h2" id="trace-h">No attack yet</h2>
+    <p class="small">Choose an attack on the left and press <b>Launch attack</b>. Each check ZeroGate makes will appear here with the points it costs.</p>
+    {% endif %}
+  </section>
+
+  <!-- 3. compare + variations -->
+  <section class="compare-col" aria-labelledby="cmp-h">
+    <p class="meta" id="cmp-h">Same request, three policies</p>
+    {% if run %}
+    <div class="policies">
+      <div class="policy"><div class="policy-top"><b>Perimeter</b><span>{{ ui.status(run.perimeter) }} {% if run.perimeter == 'ALLOW' %}<span class="tag danger">Got in</span>{% endif %}</span></div><p class="small">Valid password, so the attacker gets in.</p></div>
+      <div class="policy"><div class="policy-top"><b>Login-only MFA</b><span>{{ ui.status(run.login_mfa) }} {% if run.login_mfa == 'ALLOW' %}<span class="tag danger">Got in</span>{% endif %}</span></div>
+        <p class="small">{% if run.login_mfa == 'ALLOW' %}The session already passed MFA, so nothing else is checked.{% elif p.code == 'no' %}No code at sign-in, so no session.{% else %}The role check stops it.{% endif %}</p></div>
+      <div class="policy zg"><div class="policy-top"><b>ZeroGate</b><span>{{ ui.status(z.decision) }} {% if z.decision == 'ALLOW' %}<span class="tag danger">Got in</span>{% endif %}</span></div><p class="small">Score {{ z.score }}. {{ z.why }}.</p></div>
+    </div>
+    <h2 class="h3 var-h">Try a variation</h2>
+    <div class="variations">
+      {% for v in variations %}
+      <form method="post" action="/attack-lab" class="variation">
+        <input type="hidden" name="action" value="launch">
+        {% for k, val in v.params.items() %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endfor %}
+        <button class="linkbtn" type="submit">{{ v.label }}</button>
+        <span class="small">{{ v.what }}. Scores {{ v.score }}: {{ {'ALLOW':'allowed','STEP_UP':'step-up','DENY':'denied','REVOKE':'revoked'}[v.decision] }}.</span>
+      </form>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="small">After a launch, this column shows what perimeter security and login-only MFA would have done with the same request.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="block feed" aria-labelledby="feed-h">
+  <div class="feed-head"><h2 class="h2" id="feed-h">Attack feed</h2><span class="meta">Every attack run in this demo, newest first. Updates live.</span></div>
+  <div class="table-wrap">
+    <table class="interactive">
+      <thead><tr><th scope="col">Time</th><th scope="col">Attack</th><th scope="col">Victim &rarr; page</th><th scope="col">From</th><th scope="col">Score</th><th scope="col">Perimeter</th><th scope="col">ZeroGate</th><th scope="col"><span class="visually-hidden">Replay</span></th></tr></thead>
+      <tbody id="feed-body" data-after="{{ feed[0].id if feed else 0 }}">
+        {% include "_feed_rows.html" %}
+        {% if not feed %}<tr class="empty" id="feed-empty"><td colspan="8">No attacks yet. Launch one and it appears here for everyone using the demo.</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% else %}
+<div class="head-actions scripted-run">
+  <p class="small">Seven fixed scenarios through the perimeter model and through ZeroGate. Every attacker has a valid password.</p>
+  <form method="post" action="/attack-lab"><input type="hidden" name="action" value="scripted"><button class="btn" type="submit">Run all 7</button></form>
 </div>
 {% if summary %}
 <div class="kpis">
@@ -24,10 +149,10 @@
         <td class="num">{{ r.id }}</td>
         <td>{{ r.title }}<span class="sub">{{ r.story }}</span></td>
         <td>{{ r.resource_name }}</td>
-        <td>{{ ui.status(r.perimeter) }}</td>
+        <td>{% if r.type == 'attack' and r.perimeter == 'ALLOW' %}<span class="tag danger">Got in</span>{% else %}{{ ui.status(r.perimeter) }}{% endif %}</td>
         <td>{{ ui.status(r.zt.decision) }}</td>
         <td class="num">{{ r.zt.score }}</td>
-        <td><span class="why">{{ r.zt.why }}</span>{% if r.zt.signals %}<span class="sub">{% for s in r.zt.signals %}{{ s.reason }} ({{ '%+d'|format(s.delta) }}){{ ' · ' if not loop.last }}{% endfor %}</span>{% endif %}</td>
+        <td><span class="why">{{ r.zt.why }}</span>{% if r.zt.signals %}<span class="sub">{% for s in r.zt.signals %}{{ s.reason }} ({{ '%+d'|format(s.delta) }}){{ '; ' if not loop.last }}{% endfor %}</span>{% endif %}</td>
       </tr>
       {% endfor %}
     {% else %}
@@ -38,5 +163,65 @@
     </tbody>
   </table>
 </div>
-{% if results %}<p class="small after-table">Every decision is also in the <a href="/dashboard">security log</a>.</p>{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  // Switching attack type fills in that attack's usual aim; the fields stay editable.
+  var defaults = {{ (defaults or {})|tojson }};
+  var form = document.getElementById("console");
+  if (form) {
+    form.querySelectorAll('input[name="kind"]').forEach(function (r) {
+      r.addEventListener("change", function () {
+        var d = defaults[r.value] || {};
+        ["victim", "page", "location", "hour", "code"].forEach(function (k) { if (k in d) form.elements[k].value = String(d[k]); });
+        if (d.attempts) form.elements.attempts.value = String(d.attempts);
+        document.getElementById("attempts-field").hidden = r.value !== "brute_force";
+      });
+    });
+  }
+
+  // Fresh run: reveal the checks one by one (300 ms apart), then grow the score bar from the last score shown.
+  var trace = document.getElementById("trace");
+  if (trace && trace.dataset.score !== "") {
+    var steps = trace.querySelectorAll(".step"), block = trace.querySelector(".score-block"), fill = trace.querySelector(".bar-fill");
+    var score = parseInt(trace.dataset.score, 10), prev = parseFloat(sessionStorage.getItem("zg-last-score") || "0");
+    sessionStorage.setItem("zg-last-score", String(score));
+    if (trace.dataset.fresh && !Spring.reduced()) {
+      steps.forEach(function (s) { s.style.opacity = 0; });
+      block.style.opacity = 0;
+      fill.style.transform = "scaleX(" + prev / 100 + ")";
+      var timers = [];
+      steps.forEach(function (s, i) { timers.push(setTimeout(function () { Spring.enter(s, { y: 6, duration: 0.3 }); }, i * 300)); });
+      timers.push(setTimeout(function () {
+        Spring.enter(block, { y: 6, duration: 0.3 });
+        Spring.to(fill, { scaleX: score / 100 }, { from: { scaleX: prev / 100 }, duration: 0.5 });
+        var n = document.getElementById("score-n"), t0 = performance.now();
+        (function count(now) { var k = Math.min(1, (now - t0) / 500); n.textContent = Math.round(prev + (score - prev) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(count); })(t0);
+      }, steps.length * 300));
+      // Launching again never waits for this to finish.
+      if (form) form.addEventListener("submit", function () { timers.forEach(clearTimeout); });
+    }
+  }
+
+  // Live feed: poll for new runs from anyone using the demo and slide them in at the top.
+  var body = document.getElementById("feed-body");
+  if (body) {
+    setInterval(function () {
+      if (document.hidden) return;
+      fetch("/attack-lab/feed?after=" + body.dataset.after).then(function (r) { return r.ok ? r.text() : ""; }).then(function (html) {
+        if (!html.trim()) return;
+        var tmp = document.createElement("tbody"); tmp.innerHTML = html;
+        var rows = Array.prototype.slice.call(tmp.querySelectorAll("tr[data-run]"));
+        if (!rows.length) return;
+        var empty = document.getElementById("feed-empty"); if (empty) empty.remove();
+        body.dataset.after = rows[0].dataset.run;
+        rows.reverse().forEach(function (tr) { body.insertBefore(tr, body.firstChild); Spring.enter(tr, { y: -6, duration: 0.3 }); });
+        while (body.children.length > 20) body.removeChild(body.lastChild);
+      }).catch(function () {});
+    }, 4000);
+  }
+})();
+</script>
 {% endblock %}

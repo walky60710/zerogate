@@ -1,0 +1,72 @@
+{% extends "base.html" %}{% block title %}Playground{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1 class="title">Playground</h1>
+    <p class="lede">Pick a tool and try it. Each one shows a part of ZeroGate at work. Nothing here touches real data, and reset puts everything back.</p>
+  </div>
+</div>
+{% if reset %}<p class="notice ok" role="status">Demo reset. Devices, failed sign-ins, the security log and attack runs are cleared. Demo users need to set up their codes again.</p>{% endif %}
+
+<div class="split">
+  <div>
+    <section class="block" aria-labelledby="start-h">
+      <h2 class="h2" id="start-h">Start here</h2>
+      <p class="small intro">A two-minute path that shows the whole idea.</p>
+      <ol class="cols-3 plain">
+        <li class="col"><span class="tag-row"><span class="meta">Step 1</span><span class="tag">Part 1</span></span><b>Get a code</b><p class="small">Open the <a href="/authenticator">lab authenticator</a> and copy bob&rsquo;s 6-digit code.</p></li>
+        <li class="col"><span class="tag-row"><span class="meta">Step 2</span><span class="tag">Part 1</span></span><b>Sign in as bob</b><p class="small"><a href="/login">Sign in</a> with password Bob@123, then the code. This browser starts as an unknown device.</p></li>
+        <li class="col"><span class="tag-row"><span class="meta">Step 3</span><span class="tag">Parts 2&ndash;4</span></span><b>Open the finance ledger</b><p class="small">See the score, the decision and the reasons. Then check the <a href="/dashboard">security log</a>.</p></li>
+      </ol>
+    </section>
+
+    <section class="block" aria-labelledby="tools-h">
+      <h2 class="h2" id="tools-h">All tools</h2>
+      <ol class="parts tools">
+        {% for n, name, job, what, href, cta in [
+          (1, "Lab authenticator", "Part 1, identity check", "Live 6-digit codes for alice, bob and charlie. Stands in for the phone app a real user would scan.", "/authenticator", "Open authenticator"),
+          (1, "Sign in as a demo user", "Part 1, identity check", "Password, then code. A browser it hasn't seen before counts as an unknown device.", "/login", "Sign in"),
+          (2, "Portal", "Parts 2 and 3, gateway and rulebook", "Open Student records, Finance ledger or Admin panel. Every click is scored and decided.", "/portal", "Open the portal"),
+          (3, "Context simulator", "Part 3, rulebook", "Play the attacker on your own session: switch device, move country, change the time or steal the session.", "/simulator", "Open the simulator"),
+          (4, "Security log", "Part 4, security log", "Every decision with the signals and points behind it, newest first.", "/dashboard", "Open the security log"),
+          (5, "Attack lab", "Part 5, attack lab", "Pick an attack, aim it and watch every check ZeroGate makes, next to perimeter and login-only MFA.", "/attack-lab", "Launch an attack"),
+          (5, "Evaluation", "Part 5, the proof in numbers", "All 320 test requests from the paper, with inputs, score, decision and reasons. Rerun with the same seed or download the CSV.", "/evaluation", "Open the evaluation"),
+        ] %}
+        <li class="part">
+          <span class="part-n mono">{{ n }}</span>
+          <div class="part-name"><h3 class="h2">{{ name }}</h3><p class="part-job small">{{ job }}</p></div>
+          <p class="body-2">{{ what }}</p>
+          <a class="part-link" href="{{ href }}">{{ cta }}</a>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+
+  <aside class="aside-plain" aria-label="Demo accounts and session">
+    <section class="block">
+      <h2 class="h2">Demo accounts</h2>
+      <div class="table-wrap">
+        <table class="compact">
+          <thead><tr><th scope="col">User</th><th scope="col">Password</th><th scope="col">Role</th></tr></thead>
+          <tbody>
+          {% for a in accounts %}
+            <tr><td><b>{{ a.username }}</b></td><td class="num">{{ a.password }}</td><td>{{ a.role }}<span class="sub">{{ a.can_open|join(', ') }}</span></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="block line-top">
+      <h2 class="h3">Your demo session</h2>
+      <p class="small">Signed in to the demo as {{ demo_name }}. The session ends after 2 hours without activity.</p>
+      <form method="post" action="/demo/leave"><button class="linkbtn" type="submit">Leave demo</button></form>
+    </section>
+    <section class="block line-top">
+      <h2 class="h3">Reset the demo</h2>
+      <p class="small">Clears trusted devices, failed sign-ins, the security log and attack runs for everyone using the demo.</p>
+      <form method="post" action="/playground/reset" class="actions"><button class="btn secondary" type="submit">Reset the demo</button></form>
+    </section>
+  </aside>
+</div>
+{% endblock %}

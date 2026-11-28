@@ -5,17 +5,18 @@
 {%- set map = {
   "ALLOW": ("[+]", "Allow", "allow"), "STEP_UP": ("[~]", "Step-up", "step_up"),
   "DENY": ("[-]", "Deny", "deny"), "REVOKE": ("[x]", "Revoke", "revoke"),
-  "PASSWORD_OK": ("[i]", "Password ok", "info"), "MFA_OK": ("[i]", "MFA ok", "info"), "FAILED": ("[!]", "Failed", "failed")
+  "PASSWORD_OK": ("[i]", "Password ok", "info"), "MFA_OK": ("[i]", "MFA ok", "info"), "FAILED": ("[!]", "Failed", "failed"),
+  "DEMO_OK": ("[i]", "Demo access", "info"), "INFO": ("[i]", "Info", "info"), "REJECTED": ("[!]", "Rejected", "failed")
 } -%}
 {%- set m = map.get(decision, ("[?]", decision, "info")) -%}
-<span class="status {{ m[2] }}">{{ m[0] }} {{ m[1]|upper }}</span>
+<span class="status {{ m[2] }}">{{ m[0] }} {{ m[1] }}</span>
 {%- endmacro %}
 
 {% macro score(score, signals, label="Trust score") -%}
 <div class="meta">{{ label }}</div>
 <div class="figure figure-score">{{ score }}<span class="small"> / 100</span></div>
 <div class="meter{{ ' low' if score < 70 }}"><i style="width:{{ score }}%"></i></div>
-<p class="small">90 or more: full access. 70 to 89: step-up. Below 70: denied. Below 50: session revoked.</p>
+<p class="small">Each page has its own bar: records 70, finance 85, admin 90. Under the bar but 70 or more: step-up. Below 70: denied. Below 50: session revoked.</p>
 <div class="signals">
   <div><span>Starting score</span><span class="d">100</span></div>
   {% for s in signals %}<div><span>{{ s.reason }}</span><span class="d{{ ' neg' if s.delta < 0 }}">{{ '%+d'|format(s.delta) }}</span></div>

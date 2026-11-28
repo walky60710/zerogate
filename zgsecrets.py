@@ -14,7 +14,7 @@ import json, os, secrets
 MIN_LENGTH = 32
 LOCAL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".zerogate-secrets.json")
 HOW_TO = ('In Vercel open the project, then Settings > Environment Variables, add {name} with a long random value '
-          '(make one with: python -c "import secrets; print(secrets.token_urlsafe(48))"), then redeploy.')
+          '(make one with: python3 -c "import secrets; print(secrets.token_urlsafe(48))"), then redeploy.')
 
 
 def get_secret(name):
@@ -39,3 +39,27 @@ def _local_secret(name):
         with os.fdopen(fd, "w") as f:
             json.dump(stored, f, indent=2)
     return stored[name]
+
+
+def get_access_code():
+    """The shared code that opens the project demo. Set DEMO_ACCESS_CODE on Vercel (8+ characters).
+    Locally a short code is created once, kept in .zerogate-secrets.json and printed at start-up."""
+    value = os.environ.get("DEMO_ACCESS_CODE", "").strip()
+    if value:
+        if os.environ.get("VERCEL") and len(value) < 8:
+            raise RuntimeError("DEMO_ACCESS_CODE is shorter than 8 characters. " + ("In Vercel open the project, then Settings > Environment Variables, add DEMO_ACCESS_CODE with at least 8 characters "
+         "that people can type, such as iilm-zg-4821, then redeploy. Share it only with the people who should see the demo."))
+        return value
+    if os.environ.get("VERCEL"):
+        raise RuntimeError("DEMO_ACCESS_CODE is not set, so nobody could open the demo. " + ("In Vercel open the project, then Settings > Environment Variables, add DEMO_ACCESS_CODE with at least 8 characters "
+         "that people can type, such as iilm-zg-4821, then redeploy. Share it only with the people who should see the demo."))
+    stored = {}
+    if os.path.exists(LOCAL_FILE):
+        with open(LOCAL_FILE) as f:
+            stored = json.load(f)
+    if "DEMO_ACCESS_CODE" not in stored:
+        stored["DEMO_ACCESS_CODE"] = "zg-" + secrets.token_hex(3)
+        fd = os.open(LOCAL_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(stored, f, indent=2)
+    return stored["DEMO_ACCESS_CODE"]
