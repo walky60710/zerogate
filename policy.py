@@ -29,6 +29,7 @@ WEIGHTS = {
     "off_hours": -10,         # 00:00 - 05:59
     "failed_attempt": -5,     # per recent failed login (max -20)
     "session_device_mismatch": -60,  # session cookie replayed from another device
+    "device_cookie_moved": -15,      # genuine device cookie presented by a different browser
     "fresh_mfa_bonus": +10,   # MFA re-verified in the last 5 minutes
 }
 
@@ -63,6 +64,8 @@ def trust_score(ctx):
         add("failed_attempt", "Recent failed login attempt")
     if ctx.get("session_device_mismatch"):
         add("session_device_mismatch", "Session token used from a different device (possible hijack)")
+    if ctx.get("device_cookie_moved"):
+        add("device_cookie_moved", "Device cookie is genuine but was issued to a different browser (possibly copied)")
     if ctx.get("mfa_verified") and ctx.get("mfa_age", 10**9) <= FRESH_MFA_SECONDS:
         add("fresh_mfa_bonus", "MFA re-verified in the last 5 minutes")
 
@@ -82,12 +85,15 @@ def decide(user, ctx, resource_key):
     # 2. Assume breach: very low trust kills the whole session
     if score < REVOKE_BELOW:
         return {**base, "decision": "REVOKE", "why": f"Trust score {score} < {REVOKE_BELOW}: session revoked (assume breach)"}
-    # 3. Enough trust for this resource
+    fresh = ctx.get("mfa_verified") and ctx.get("mfa_age", 10**9) <= FRESH_MFA_SECONDS
+    # 3. A copied device cookie never gets straight in: whoever holds it must prove the code again
+    if ctx.get("device_cookie_moved") and not fresh and score >= LIMITED_ACCESS:
+        return {**base, "decision": "STEP_UP", "why": "Device cookie was issued to a different browser: re-verify with MFA"}
+    # 4. Enough trust for this resource
     if score >= res["min_score"]:
         band = "full" if score >= FULL_ACCESS else "limited"
         return {**base, "decision": "ALLOW", "why": f"Trust score {score} >= {res['min_score']} required ({band} access band)"}
-    # 4. Medium trust: ask the user to prove identity again
-    fresh = ctx.get("mfa_verified") and ctx.get("mfa_age", 10**9) <= FRESH_MFA_SECONDS
+    # 5. Medium trust: ask the user to prove identity again
     if score >= LIMITED_ACCESS and not fresh:
         return {**base, "decision": "STEP_UP", "why": f"Trust score {score} is below {res['min_score']}: re-verify with MFA"}
     return {**base, "decision": "DENY", "why": f"Trust score {score} too low for {res['name']} (needs {res['min_score']})"}

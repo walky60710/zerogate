@@ -1,0 +1,395 @@
+{
+  "seed": 42,
+  "per_class": 40,
+  "total": 320,
+  "env": {
+    "python": "3.13.18",
+    "flask": "3.1.3",
+    "pyotp": "2.12.2",
+    "cpu_count": 2
+  },
+  "policies": {
+    "perimeter": {
+      "per_class": {
+        "L1_normal": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "L2_travel": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "L3_late": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "A1_stolen_password": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "A2_session_hijack": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "A3_brute_force": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "A4_insider": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "A5_phished_otp": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        }
+      },
+      "summary": {
+        "attacks": 200,
+        "attack_blocked": 0,
+        "attack_challenged": 0,
+        "attack_allowed": 200,
+        "legit": 120,
+        "legit_allowed": 120,
+        "legit_stepup": 0,
+        "legit_denied": 0
+      }
+    },
+    "login_mfa": {
+      "per_class": {
+        "L1_normal": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "L2_travel": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "L3_late": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "A1_stolen_password": {
+          "ALLOW": 0,
+          "STEP_UP": 0,
+          "DENY": 40,
+          "REVOKE": 0
+        },
+        "A2_session_hijack": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "A3_brute_force": {
+          "ALLOW": 0,
+          "STEP_UP": 0,
+          "DENY": 40,
+          "REVOKE": 0
+        },
+        "A4_insider": {
+          "ALLOW": 0,
+          "STEP_UP": 0,
+          "DENY": 40,
+          "REVOKE": 0
+        },
+        "A5_phished_otp": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        }
+      },
+      "summary": {
+        "attacks": 200,
+        "attack_blocked": 120,
+        "attack_challenged": 0,
+        "attack_allowed": 80,
+        "legit": 120,
+        "legit_allowed": 120,
+        "legit_stepup": 0,
+        "legit_denied": 0
+      }
+    },
+    "zerogate": {
+      "per_class": {
+        "L1_normal": {
+          "ALLOW": 40,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 0
+        },
+        "L2_travel": {
+          "ALLOW": 21,
+          "STEP_UP": 17,
+          "DENY": 2,
+          "REVOKE": 0
+        },
+        "L3_late": {
+          "ALLOW": 35,
+          "STEP_UP": 4,
+          "DENY": 1,
+          "REVOKE": 0
+        },
+        "A1_stolen_password": {
+          "ALLOW": 0,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 40
+        },
+        "A2_session_hijack": {
+          "ALLOW": 0,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 40
+        },
+        "A3_brute_force": {
+          "ALLOW": 0,
+          "STEP_UP": 0,
+          "DENY": 0,
+          "REVOKE": 40
+        },
+        "A4_insider": {
+          "ALLOW": 0,
+          "STEP_UP": 0,
+          "DENY": 40,
+          "REVOKE": 0
+        },
+        "A5_phished_otp": {
+          "ALLOW": 3,
+          "STEP_UP": 0,
+          "DENY": 23,
+          "REVOKE": 14
+        }
+      },
+      "summary": {
+        "attacks": 200,
+        "attack_blocked": 197,
+        "attack_challenged": 0,
+        "attack_allowed": 3,
+        "legit": 120,
+        "legit_allowed": 96,
+        "legit_stepup": 21,
+        "legit_denied": 3
+      }
+    }
+  },
+  "explainability": {
+    "decisions": 320,
+    "fully_explained": 320
+  },
+  "ablation": {
+    "baseline": {
+      "attacks": 200,
+      "attack_blocked": 197,
+      "attack_challenged": 0,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 21,
+      "legit_denied": 3
+    },
+    "rows": [
+      {
+        "signal": "no_mfa",
+        "weight": -30,
+        "attack_blocked": 195,
+        "attack_allowed": 3,
+        "legit_denied": 3
+      },
+      {
+        "signal": "unknown_device",
+        "weight": -25,
+        "attack_blocked": 161,
+        "attack_allowed": 20,
+        "legit_denied": 3
+      },
+      {
+        "signal": "os_outdated",
+        "weight": -15,
+        "attack_blocked": 195,
+        "attack_allowed": 3,
+        "legit_denied": 0
+      },
+      {
+        "signal": "no_disk_encryption",
+        "weight": -10,
+        "attack_blocked": 197,
+        "attack_allowed": 3,
+        "legit_denied": 2
+      },
+      {
+        "signal": "unusual_location",
+        "weight": -20,
+        "attack_blocked": 180,
+        "attack_allowed": 11,
+        "legit_denied": 1
+      },
+      {
+        "signal": "off_hours",
+        "weight": -10,
+        "attack_blocked": 194,
+        "attack_allowed": 5,
+        "legit_denied": 2
+      },
+      {
+        "signal": "failed_attempt",
+        "weight": -5,
+        "attack_blocked": 197,
+        "attack_allowed": 3,
+        "legit_denied": 3
+      },
+      {
+        "signal": "session_device_mismatch",
+        "weight": -60,
+        "attack_blocked": 194,
+        "attack_allowed": 4,
+        "legit_denied": 3
+      }
+    ]
+  },
+  "sensitivity": [
+    {
+      "revoke_below": 40,
+      "step_up_from": 60,
+      "attacks": 200,
+      "attack_blocked": 192,
+      "attack_challenged": 5,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 23,
+      "legit_denied": 1
+    },
+    {
+      "revoke_below": 40,
+      "step_up_from": 70,
+      "attacks": 200,
+      "attack_blocked": 197,
+      "attack_challenged": 0,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 21,
+      "legit_denied": 3
+    },
+    {
+      "revoke_below": 40,
+      "step_up_from": 80,
+      "attacks": 200,
+      "attack_blocked": 197,
+      "attack_challenged": 0,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 14,
+      "legit_denied": 10
+    },
+    {
+      "revoke_below": 50,
+      "step_up_from": 60,
+      "attacks": 200,
+      "attack_blocked": 192,
+      "attack_challenged": 5,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 23,
+      "legit_denied": 1
+    },
+    {
+      "revoke_below": 50,
+      "step_up_from": 70,
+      "attacks": 200,
+      "attack_blocked": 197,
+      "attack_challenged": 0,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 21,
+      "legit_denied": 3
+    },
+    {
+      "revoke_below": 50,
+      "step_up_from": 80,
+      "attacks": 200,
+      "attack_blocked": 197,
+      "attack_challenged": 0,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 14,
+      "legit_denied": 10
+    },
+    {
+      "revoke_below": 60,
+      "step_up_from": 60,
+      "attacks": 200,
+      "attack_blocked": 192,
+      "attack_challenged": 5,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 23,
+      "legit_denied": 1
+    },
+    {
+      "revoke_below": 60,
+      "step_up_from": 70,
+      "attacks": 200,
+      "attack_blocked": 197,
+      "attack_challenged": 0,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 21,
+      "legit_denied": 3
+    },
+    {
+      "revoke_below": 60,
+      "step_up_from": 80,
+      "attacks": 200,
+      "attack_blocked": 197,
+      "attack_challenged": 0,
+      "attack_allowed": 3,
+      "legit": 120,
+      "legit_allowed": 96,
+      "legit_stepup": 14,
+      "legit_denied": 10
+    }
+  ],
+  "latency": {
+    "pdp_us": {
+      "n": 8000,
+      "median": 1.8,
+      "p95": 2.6
+    },
+    "gateway_ms": {
+      "n": 1000,
+      "median": 2.75,
+      "p95": 3.82
+    }
+  }
+}

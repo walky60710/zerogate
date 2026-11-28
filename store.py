@@ -1,13 +1,14 @@
 """ZeroGate - tiny SQLite store for users, registered devices, failed logins and the decision log."""
 import base64, hashlib, hmac, json, os, sqlite3, time
 import pyotp
+from zgsecrets import get_secret
 from werkzeug.security import generate_password_hash, check_password_hash
 
 # On Vercel the project folder is read-only; /tmp is the only writable place (it resets on cold starts).
 DB = "/tmp/zerogate.db" if os.environ.get("VERCEL") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "zerogate.db")
 
 # TOTP secrets are derived from a seed so every server instance agrees on them (no random per-instance secrets).
-TOTP_SEED = os.environ.get("ZG_TOTP_SEED", "zerogate-lab-totp-seed")
+TOTP_SEED = get_secret("ZG_TOTP_SEED")  # no default in code; see zgsecrets.py
 
 
 def totp_secret_for(username):

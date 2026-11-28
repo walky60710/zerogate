@@ -6,16 +6,17 @@ ZeroGate - a working Zero Trust access gateway (mini implementation of NIST SP 8
 
 Run:  pip install -r requirements.txt   then   python app.py   ->  http://127.0.0.1:5000
 """
-import base64, io, os, secrets, time
+import base64, hashlib, hmac, io, os, re, secrets, time
 from datetime import datetime
 
 import pyotp, qrcode
 from flask import Flask, g, jsonify, redirect, render_template, request, session, url_for
 
 import policy, store
+from zgsecrets import get_secret
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "zerogate-lab-secret-change-me")
+app.secret_key = get_secret("SECRET_KEY")  # no default in code; see zgsecrets.py
 ON_VERCEL = bool(os.environ.get("VERCEL"))
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SECURE"] = ON_VERCEL
@@ -27,19 +28,64 @@ LOCKOUT_AFTER = 5
 
 
 # ------------------------------------------------------------------ device identity
+# The device cookie is "<device id>.<browser tag>.<signature>".
+#   browser tag = hash of the browser/OS family (version numbers removed) + preferred language
+#   signature   = HMAC-SHA256 over id and tag with the server secret, so the cookie cannot be forged or edited
+# A forged cookie is rejected (new device). A genuine cookie arriving from a different
+# browser is flagged as "moved" and the policy engine asks for a fresh code (step-up).
+SIM_OTHER_BROWSER = "simothrbrwsr"  # tag the simulator uses to stand in for "copied to another browser"
+
+
+def browser_tag():
+    ua = re.sub(r"[0-9_.]+", "", request.headers.get("User-Agent", ""))
+    lang = request.headers.get("Accept-Language", "").split(",")[0].split(";")[0].strip().lower()
+    return hashlib.sha256(f"{ua}|{lang}".encode()).hexdigest()[:12]
+
+
+def _sig(device_id, tag):
+    return hmac.new(app.secret_key.encode(), f"{device_id}|{tag}".encode(), hashlib.sha256).hexdigest()[:24]
+
+
+def device_cookie_value(device_id, tag):
+    return f"{device_id}.{tag}.{_sig(device_id, tag)}"
+
+
+def read_device_cookie(raw):
+    """Return (device_id, tag) for a genuine cookie, or None if it was forged, edited or is an old unsigned one."""
+    parts = (raw or "").split(".")
+    if len(parts) != 3:
+        return None
+    device_id, tag, sig = parts
+    return (device_id, tag) if hmac.compare_digest(sig, _sig(device_id, tag)) else None
+
+
+def set_device(resp, device_id, tag=None):
+    resp.set_cookie(DEVICE_COOKIE, device_cookie_value(device_id, tag or browser_tag()),
+                    max_age=60 * 60 * 24 * 365, httponly=True, samesite="Lax", secure=ON_VERCEL)
+
+
 @app.before_request
 def identify_device():
-    g.device_id = request.cookies.get(DEVICE_COOKIE)
+    g.browser_tag = browser_tag()
     g.new_device_cookie = None
-    if not g.device_id:
+    g.device_cookie_moved = False
+    raw = request.cookies.get(DEVICE_COOKIE)
+    parsed = read_device_cookie(raw) if raw else None
+    if parsed:
+        g.device_id, issued_tag = parsed
+        g.device_cookie_moved = issued_tag != g.browser_tag
+    else:
         g.device_id = "dev-" + secrets.token_hex(4)
         g.new_device_cookie = g.device_id
+        if raw and request.endpoint != "static":
+            store.log(session.get("user"), g.device_id, "Device cookie",
+                      {"decision": "REJECTED", "score": None, "why": "Device cookie failed its signature check (forged or edited); treated as a new device"})
 
 
 @app.after_request
 def set_device_cookie(resp):
     if getattr(g, "new_device_cookie", None):
-        resp.set_cookie(DEVICE_COOKIE, g.new_device_cookie, max_age=60 * 60 * 24 * 365, httponly=True, samesite="Lax", secure=ON_VERCEL)
+        set_device(resp, g.new_device_cookie)
     return resp
 
 
@@ -63,6 +109,7 @@ def build_context(user):
         "hour": hour,
         "failed_attempts": store.recent_failed(user["username"]),
         "session_device_mismatch": session.get("bound_device") not in (None, g.device_id),
+        "device_cookie_moved": g.device_cookie_moved,
     }
 
 
@@ -176,8 +223,14 @@ def stepup():
         if pyotp.TOTP(user["totp_secret"]).verify(request.form.get("code", "").strip(), valid_window=1):
             session["mfa"] = True
             session["stepup_time"] = time.time()
-            store.log(user["username"], g.device_id, "Step-up MFA", {"decision": "MFA_OK", "score": None, "why": "Step-up TOTP verified"})
-            return redirect(url_for("resource", key=nxt))
+            why = "Step-up TOTP verified"
+            resp = redirect(url_for("resource", key=nxt))
+            if g.device_cookie_moved:
+                # The person at this browser just proved the code: tie the device cookie to this browser
+                set_device(resp, g.device_id)
+                why += "; device cookie re-tied to this browser"
+            store.log(user["username"], g.device_id, "Step-up MFA", {"decision": "MFA_OK", "score": None, "why": why})
+            return resp
         error = "Wrong or expired code."
     return render_template("stepup.html", nxt=nxt, res=policy.RESOURCES.get(nxt), error=error)
 
@@ -199,11 +252,16 @@ def simulator():
         elif action == "steal":
             # Keep the session cookie but swap the device identity = attacker replaying a stolen session
             resp = redirect(url_for("simulator", stolen=1))
-            resp.set_cookie(DEVICE_COOKIE, "dev-" + secrets.token_hex(4), max_age=60 * 60 * 24 * 365, httponly=True, samesite="Lax", secure=ON_VERCEL)
+            set_device(resp, "dev-" + secrets.token_hex(4))
+            return resp
+        elif action == "copycookies":
+            # Keep BOTH cookies (session + genuine device cookie) but present them from a different browser
+            resp = redirect(url_for("simulator", copied=1))
+            set_device(resp, g.device_id, SIM_OTHER_BROWSER)
             return resp
         elif action == "newdevice":
             resp = redirect(url_for("simulator", fresh=1))
-            resp.set_cookie(DEVICE_COOKIE, "dev-" + secrets.token_hex(4), max_age=60 * 60 * 24 * 365, httponly=True, samesite="Lax", secure=ON_VERCEL)
+            set_device(resp, "dev-" + secrets.token_hex(4))
             session.clear()
             return resp
         elif action == "reset":
@@ -211,6 +269,8 @@ def simulator():
             msg = "Demo reset: users, devices and logs cleared. MFA must be enrolled again."
     if request.args.get("stolen"):
         msg = "This browser now acts as the ATTACKER's device holding the stolen session. Open any resource."
+    if request.args.get("copied"):
+        msg = "This browser now holds both cookies as if they were copied to a different browser. Open any resource: ZeroGate should ask for a fresh code."
     if request.args.get("fresh"):
         msg = "This browser is now a brand-new, unregistered device."
     return render_template("simulator.html", msg=msg, locations=LOCATIONS)

@@ -28,12 +28,18 @@ Open **http://127.0.0.1:5000** in Chrome. To start completely fresh, delete `zer
 The repo is ready for Vercel's zero-config Flask support (`app.py` at the root exports `app`).
 
 1. Go to vercel.com/new and import this GitHub repo. Leave every build setting on its default.
-2. Under **Environment Variables**, add `SECRET_KEY` (any long random string) and `ZG_TOTP_SEED`
-   (another random string; changing it later means everyone re-scans the MFA QR code).
+2. Under **Environment Variables**, add `SECRET_KEY` and `ZG_TOTP_SEED`, each a random string of at
+   least 32 characters. Make one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+   The app refuses to start on Vercel if either is missing or too short: there are no defaults in the
+   code, because a default in a public repo would let anyone forge a session or compute the MFA codes.
+   Changing `ZG_TOTP_SEED` later means everyone re-scans the MFA QR code.
 3. Click **Deploy**.
 
 On Vercel the database lives in `/tmp`, so registered devices and the decision log reset when the
 server goes cold. Users, passwords and MFA secrets are rebuilt identically each time, so logins keep working.
+
+Running locally needs no set-up: the first run creates random values in `.zerogate-secrets.json`
+(git-ignored) and reuses them after that.
 
 ## Demo accounts
 
