@@ -3,36 +3,52 @@
 <div class="head">
   <div>
     <h1 class="title">Evaluation</h1>
-    <p class="lede">Every request from the paper&rsquo;s test run: what ZeroGate saw, what it decided and why. The same seed gives the same results every time.</p>
+    <p class="lede">{% if paper %}Every request from the paper&rsquo;s test run{% else %}A new test run of {{ s.attacks }} attacks and {{ s.legit }} real-user requests{% endif %}: what ZeroGate saw, what it decided and why. The same seed gives the same results every time.</p>
     <div class="tag-row run-meta">
-      <span class="tag">Seed {{ seed }}</span><span class="tag">{{ s.total }} requests</span><span class="tag">{{ classes|length }} request types</span><span class="tag">3 policies</span>
+      {% if paper %}<span class="tag">Paper&rsquo;s run</span>{% endif %}<span class="tag">Seed {{ seed }}</span><span class="tag">{{ s.total }} requests</span><span class="tag">{{ classes|length }} request types</span><span class="tag">3 policies</span>
       <span class="meta">Last run {{ run_at.strftime('%d %b %Y, %H:%M:%S') }}</span>
     </div>
   </div>
   <div class="head-actions">
-    <a class="btn secondary" href="/evaluation.csv" download>Download CSV</a>
+    <a class="btn secondary" href="{{ url_for('evaluation_csv', **link) }}" download>Download CSV</a>
     <form method="post" action="{{ request.full_path.rstrip('?') }}"><button class="btn" type="submit">Run again with seed {{ seed }}</button></form>
   </div>
 </div>
 {% if rerun %}<p class="notice ok" role="status">Rerun complete at {{ run_at.strftime('%H:%M:%S') }}: same seed, same {{ s.total }} requests, same results.</p>{% endif %}
+{% if ran %}<p class="notice ok" role="status">Run complete at {{ run_at.strftime('%H:%M:%S') }}: {{ s.attacks }} attacks and {{ s.legit }} real-user requests, seed {{ seed }}, each decided live by the policy engine.</p>{% endif %}
+
+<form class="filters run-form" method="get" action="/evaluation" aria-label="Run a new test">
+  <div class="field narrow">
+    <label class="label" for="r-attacks">Attacks to run</label>
+    <input id="r-attacks" name="attacks" type="number" min="5" max="{{ max_attacks }}" step="5" value="{{ s.attacks }}" inputmode="numeric">
+  </div>
+  <div class="field narrow">
+    <label class="label" for="r-seed">Seed</label>
+    <input id="r-seed" name="seed" type="number" min="0" value="{{ seed }}" inputmode="numeric">
+  </div>
+  <button class="btn" type="submit">Run test</button>
+  <button class="btn secondary" type="submit" name="random" value="1">Run with a random seed</button>
+  {% if not paper %}<a class="meta" href="/evaluation">Back to the paper&rsquo;s run (seed 42, 200 attacks)</a>{% endif %}
+  <span class="meta">Split evenly across the 5 attack types (rounded to a multiple of 5), plus the same number of each real-user type. Up to {{ max_attacks }} attacks.</span>
+</form>
 
 <div class="kpis">
-  <div class="kpi"><div class="meta">Perimeter</div><div class="v bad">{{ s.perimeter_allowed }} of {{ s.attacks }}</div><div class="small">attacks allowed</div></div>
-  <div class="kpi"><div class="meta">Login-only MFA</div><div class="v bad">{{ s.login_mfa_allowed }} of {{ s.attacks }}</div><div class="small">attacks allowed</div></div>
-  <div class="kpi"><div class="meta">ZeroGate</div><div class="v">{{ s.zg_allowed }} of {{ s.attacks }}</div><div class="small">attacks allowed</div></div>
+  <div class="kpi"><div class="meta">Perimeter</div><div class="v bad">{{ s.perimeter_allowed }} of {{ s.attacks }}</div><div class="small">attacks allowed ({{ s.pct.perimeter }})</div></div>
+  <div class="kpi"><div class="meta">Login-only MFA</div><div class="v bad">{{ s.login_mfa_allowed }} of {{ s.attacks }}</div><div class="small">attacks allowed ({{ s.pct.login_mfa }})</div></div>
+  <div class="kpi"><div class="meta">ZeroGate</div><div class="v">{{ s.zg_allowed }} of {{ s.attacks }}</div><div class="small">attacks allowed ({{ s.pct.zg }})</div></div>
   <div class="kpi"><div class="meta">Real users, ZeroGate</div><div class="v">{{ s.legit_allowed }} of {{ s.legit }}</div><div class="small">let straight in; {{ s.legit_stepup }} asked for a code, {{ s.legit_denied }} denied</div></div>
 </div>
 
 <section class="block" aria-labelledby="type-h">
   <h2 class="h2" id="type-h">By request type</h2>
-  <p class="small intro">40 requests of each type. A red tag marks attacks a policy let through.</p>
+  <p class="small intro">{{ per }} requests of each type. A red tag marks attacks a policy let through.</p>
   <div class="table-wrap">
     <table class="interactive">
       <thead><tr><th scope="col">Request type</th><th scope="col">Kind</th><th scope="col">Perimeter</th><th scope="col">Login-only MFA</th><th scope="col">ZeroGate: allow / step-up / deny / revoke</th></tr></thead>
       <tbody>
       {% for t in s.by_type %}
-        <tr data-href="{{ url_for('evaluation', type=t.cls) }}#requests" tabindex="0">
-          <td><a class="row-link" href="{{ url_for('evaluation', type=t.cls) }}#requests"><b>{{ t.label }}</b></a></td>
+        <tr data-href="{{ url_for('evaluation', type=t.cls, **link) }}#requests" tabindex="0">
+          <td><a class="row-link" href="{{ url_for('evaluation', type=t.cls, **link) }}#requests"><b>{{ t.label }}</b></a></td>
           <td><span class="tag {{ 'outline' if t.kind == 'attack' }}">{{ 'Attack' if t.kind == 'attack' else 'Real user' }}</span></td>
           {% for v in (t.perimeter, t.login_mfa) %}
           <td>{% if t.kind == 'attack' and v %}<span class="tag danger">{{ v }} got in</span>{% elif t.kind == 'attack' %}<span class="num muted">0 got in</span>{% else %}<span class="num">{{ v }} let in</span>{% endif %}</td>
@@ -66,6 +82,7 @@
       <label class="label" for="f-q">Find a request</label>
       <input id="f-q" name="q" inputmode="numeric" placeholder="#301" value="{{ ('#' ~ f.q) if f.q }}">
     </div>
+    {% for k, v in link.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     <button class="btn secondary" type="submit">Filter</button>
     <span class="meta count" aria-live="polite">Showing {{ shown }} of {{ s.total }}</span>
   </form>
@@ -87,7 +104,7 @@
             <td>{{ ui.status(r.decision) }}{% if r.kind == 'attack' and r.decision == 'ALLOW' %} <span class="tag danger">Got in</span>{% endif %}</td>
           </tr>
         {% else %}
-          <tr class="empty"><td colspan="7">No requests match these filters. <a href="/evaluation#requests">Clear the filters</a>.</td></tr>
+          <tr class="empty"><td colspan="7">No requests match these filters. <a href="{{ url_for('evaluation', **link) }}#requests">Clear the filters</a>.</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -106,7 +123,8 @@
         <p class="meta">Request detail</p>
         <h2 class="h2 detail-title">Pick a request</h2>
         <p class="small">Click any row to see what ZeroGate saw, each signal and its points, and what the other two policies did.</p>
-        <p class="small detail-why">Start with <a href="{{ url_for('evaluation', type='A5_phished_otp', id=301) }}#detail">request #301</a>: one of the 3 attacks that got through.</p>
+        {% if paper %}<p class="small detail-why">Start with <a href="{{ url_for('evaluation', type='A5_phished_otp', id=301) }}#detail">request #301</a>: one of the 3 attacks that got through.</p>
+        {% elif s.zg_allowed %}<p class="small detail-why">Start with the <a href="{{ url_for('evaluation', type='A5_phished_otp', decision='ALLOW', **link) }}#requests">{{ s.zg_allowed }} attacks that got through</a>.</p>{% endif %}
       {% endif %}
     </aside>
   </div>
@@ -122,7 +140,7 @@
     if (!tr.dataset.id) { window.location.href = href; return; }
     document.querySelectorAll("#req-table tr[aria-selected]").forEach(function (x) { x.removeAttribute("aria-selected"); });
     tr.setAttribute("aria-selected", "true");
-    fetch("/evaluation/request/" + tr.dataset.id, { headers: { "X-Requested-With": "fetch" } })
+    fetch("/evaluation/request/" + tr.dataset.id + {{ (('?' ~ (link|urlencode)) if link else '')|tojson }}, { headers: { "X-Requested-With": "fetch" } })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
       .then(function (html) {
         detail.innerHTML = html;

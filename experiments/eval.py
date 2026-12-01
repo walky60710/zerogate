@@ -79,9 +79,11 @@ CLASSES = ["L1_normal", "L2_travel", "L3_late",
            "A1_stolen_password", "A2_session_hijack", "A3_brute_force", "A4_insider", "A5_phished_otp"]
 
 
-def generate():
-    rng = random.Random(SEED)
-    return [make(rng, c) for c in CLASSES for _ in range(N_PER_CLASS)]
+def generate(seed=None, n=None):
+    """The request set. Defaults are the paper's run (seed 42, 40 of each type); the web page can pass others."""
+    rng = random.Random(SEED if seed is None else seed)
+    per = N_PER_CLASS if n is None else n
+    return [make(rng, c) for c in CLASSES for _ in range(per)]
 
 
 # ---------------------------------------------------------------- the three policies

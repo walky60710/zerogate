@@ -646,14 +646,37 @@ CLASS_INFO = {
     "A5_phished_otp": ("Phished code, relayed live", "attack"),
 }
 DECISIONS = ["ALLOW", "STEP_UP", "DENY", "REVOKE"]
-EVAL_STATE = {"rows": None, "run_at": None}
+ATTACK_TYPES = sum(1 for _, k in CLASS_INFO.values() if k == "attack")   # 5
+MAX_PER_TYPE = 1000          # up to 5,000 attacks + 3,000 real-user requests in one run
+EVAL_CACHE = {}              # (seed, per_type) -> (rows, run_at); a few recent runs only
 
 
-def evaluation_rows(force=False):
-    """Regenerate the paper's request set from seed 42 and decide every request with all three policies."""
-    if EVAL_STATE["rows"] is None or force:
+def eval_run_args(src):
+    """Seed and requests-per-type from the URL. Nothing given = the paper's run (seed 42, 40 of each)."""
+    try:
+        seed = int(src.get("seed", zg_eval.SEED))
+    except (TypeError, ValueError):
+        seed = zg_eval.SEED
+    try:
+        per = int(src.get("n", zg_eval.N_PER_CLASS))
+    except (TypeError, ValueError):
+        per = zg_eval.N_PER_CLASS
+    return max(0, min(seed, 10**9)), max(1, min(per, MAX_PER_TYPE))
+
+
+def run_link(seed, per):
+    """URL arguments that pick a run; empty for the paper's run so old links stay the same."""
+    return {} if (seed, per) == (zg_eval.SEED, zg_eval.N_PER_CLASS) else {"seed": seed, "n": per}
+
+
+def evaluation_rows(seed=None, per=None, force=False):
+    """Generate the request set for this seed and size, and decide every request with all three policies."""
+    seed = zg_eval.SEED if seed is None else seed
+    per = zg_eval.N_PER_CLASS if per is None else per
+    key = (seed, per)
+    if key not in EVAL_CACHE or force:
         rows = []
-        for i, s in enumerate(zg_eval.generate(), 1):
+        for i, s in enumerate(zg_eval.generate(seed, per), 1):
             z = policy.decide({"role": s["role"]}, s["ctx"], s["resource"])
             label, kind = CLASS_INFO[s["cls"]]
             rows.append({"id": i, "cls": s["cls"], "label": label, "kind": kind, "user": s["user"], "role": s["role"],
@@ -661,8 +684,11 @@ def evaluation_rows(force=False):
                          "min": policy.RESOURCES[s["resource"]]["min_score"], "ctx": s["ctx"],
                          "score": z["score"], "decision": z["decision"], "why": z["why"], "signals": z["signals"],
                          "perimeter": zg_eval.perimeter(s), "login_mfa": zg_eval.login_mfa(s)})
-        EVAL_STATE["rows"], EVAL_STATE["run_at"] = rows, datetime.now()
-    return EVAL_STATE["rows"]
+        EVAL_CACHE.pop(key, None)
+        EVAL_CACHE[key] = (rows, datetime.now())
+        while len(EVAL_CACHE) > 4:
+            EVAL_CACHE.pop(next(iter(EVAL_CACHE)))
+    return EVAL_CACHE[key]
 
 
 def evaluation_summary(rows):
@@ -674,11 +700,14 @@ def evaluation_summary(rows):
         by_type.append({"cls": cls, "label": label, "kind": kind, "n": len(rs),
                         "perimeter": allowed(rs, "perimeter"), "login_mfa": allowed(rs, "login_mfa"),
                         "zg": {d: sum(r["decision"] == d for r in rs) for d in DECISIONS}})
+    pct = lambda a, b: f"{100 * a / b:.1f}%" if b else "0%"
     return {"total": len(rows), "attacks": len(att), "legit": len(leg),
             "perimeter_allowed": allowed(att, "perimeter"), "login_mfa_allowed": allowed(att, "login_mfa"),
             "zg_allowed": allowed(att, "decision"), "legit_allowed": allowed(leg, "decision"),
             "legit_stepup": sum(r["decision"] == "STEP_UP" for r in leg),
-            "legit_denied": sum(r["decision"] in ("DENY", "REVOKE") for r in leg), "by_type": by_type}
+            "legit_denied": sum(r["decision"] in ("DENY", "REVOKE") for r in leg), "by_type": by_type,
+            "pct": {"perimeter": pct(allowed(att, "perimeter"), len(att)), "login_mfa": pct(allowed(att, "login_mfa"), len(att)),
+                    "zg": pct(allowed(att, "decision"), len(att))}}
 
 
 def evaluation_filter(rows, args):
@@ -690,11 +719,32 @@ def evaluation_filter(rows, args):
 
 @app.route("/evaluation", methods=["GET", "POST"])
 def evaluation():
-    if request.method == "POST":  # "Run again with seed 42"
-        evaluation_rows(force=True)
-        zlog(None, g.device_id, "Evaluation", {"decision": "INFO", "score": None, "why": "Evaluation rerun with seed 42 (320 requests)"})
-        return redirect(url_for("evaluation", rerun=1, **{k: v for k, v in request.args.items() if k != "rerun"}))
-    rows = evaluation_rows()
+    if request.args.get("attacks") is not None or request.args.get("random"):
+        # "Run" form: total attacks -> requests per type; a random seed is picked once and put in the URL,
+        # so the run can be repeated and shared
+        try:
+            total = int(request.args.get("attacks", ATTACK_TYPES * zg_eval.N_PER_CLASS))
+        except ValueError:
+            total = ATTACK_TYPES * zg_eval.N_PER_CLASS
+        per = max(1, min(MAX_PER_TYPE, round(total / ATTACK_TYPES)))
+        if request.args.get("random"):
+            seed = secrets.randbelow(100000)
+        else:
+            seed, _ = eval_run_args(request.args)
+        rows, _ = evaluation_rows(seed, per, force=True)
+        s = evaluation_summary(rows)
+        zlog(None, g.device_id, "Evaluation", {"decision": "INFO", "score": None,
+             "why": f"Evaluation run: seed {seed}, {s['attacks']} attacks + {s['legit']} real-user requests; "
+                    f"ZeroGate let in {s['zg_allowed']}, login-only MFA {s['login_mfa_allowed']}, perimeter {s['perimeter_allowed']}"})
+        return redirect(url_for("evaluation", ran=1, **run_link(seed, per)))
+    seed, per = eval_run_args(request.args)
+    link = run_link(seed, per)
+    if request.method == "POST":  # "Run again" with the same seed and size
+        evaluation_rows(seed, per, force=True)
+        zlog(None, g.device_id, "Evaluation", {"decision": "INFO", "score": None,
+             "why": f"Evaluation rerun with seed {seed} ({per * len(CLASS_INFO)} requests)"})
+        return redirect(url_for("evaluation", rerun=1, **{k: v for k, v in request.args.items() if k not in ("rerun", "ran")}))
+    rows, run_at = evaluation_rows(seed, per)
     shown, f = evaluation_filter(rows, request.args)
     per_page = 20
     pages = max(1, -(-len(shown) // per_page))
@@ -705,12 +755,15 @@ def evaluation():
     selected = next((r for r in rows if r["id"] == sel_id), None)
     return render_template("evaluation.html", s=evaluation_summary(rows), rows=shown[(page - 1) * per_page: page * per_page],
                            shown=len(shown), page=page, pages=pages, f=f, selected=selected, classes=CLASS_INFO,
-                           decisions=DECISIONS, run_at=EVAL_STATE["run_at"], seed=zg_eval.SEED, rerun=request.args.get("rerun"))
+                           decisions=DECISIONS, run_at=run_at, seed=seed, per=per, link=link,
+                           paper=not link, max_attacks=ATTACK_TYPES * MAX_PER_TYPE,
+                           rerun=request.args.get("rerun"), ran=request.args.get("ran"))
 
 
 @app.route("/evaluation/request/<int:rid>")
 def evaluation_request(rid):
-    r = next((x for x in evaluation_rows() if x["id"] == rid), None)
+    seed, per = eval_run_args(request.args)
+    r = next((x for x in evaluation_rows(seed, per)[0] if x["id"] == rid), None)
     if not r:
         return "Not found", 404
     return render_template("_eval_detail.html", r=r)
@@ -718,18 +771,19 @@ def evaluation_request(rid):
 
 @app.route("/evaluation.csv")
 def evaluation_csv():
+    seed, per = eval_run_args(request.args)
     buf = io.StringIO(); w = csv.writer(buf)
     w.writerow(["id", "type", "kind", "user", "role", "page", "page_needs", "mfa_verified", "device_registered", "os_patched",
                 "disk_encrypted", "location", "usual_locations", "hour", "failed_attempts", "session_on_other_device",
                 "score", "signals", "zerogate", "perimeter", "login_only_mfa", "reason"])
-    for r in evaluation_rows():
+    for r in evaluation_rows(seed, per)[0]:
         c = r["ctx"]
         w.writerow([r["id"], r["label"], r["kind"], r["user"], r["role"], r["resource_name"], r["min"], c["mfa_verified"],
                     c["device_known"], c["os_patched"], c["disk_encrypted"], c["location"], "; ".join(c["usual_locations"]),
                     c["hour"], c["failed_attempts"], c["session_device_mismatch"], r["score"],
                     "; ".join(f"{x['signal']} {x['delta']:+d}" for x in r["signals"]), r["decision"], r["perimeter"], r["login_mfa"], r["why"]])
     return app.response_class(buf.getvalue(), mimetype="text/csv",
-                              headers={"Content-Disposition": "attachment; filename=zerogate-evaluation-seed42.csv"})
+                              headers={"Content-Disposition": f"attachment; filename=zerogate-evaluation-seed{seed}-{per * len(CLASS_INFO)}.csv"})
 
 
 # ------------------------------------------------------------------ explainer (public)
